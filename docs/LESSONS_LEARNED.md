@@ -1,0 +1,57 @@
+# PlantForge Lessons Learned
+
+Decisions, bugs and reusable lessons. Copyright (c) A.R.J.
+
+## Decisions
+
+- Pure core logic (`core.js`) is shared by the app and Node tests, so scheduling, sanitization,
+  statistics and import validation are tested independently of the interface.
+- All rendering uses DOM creation with `textContent`; user and imported text is never injected as
+  HTML. A strict CSP (`object-src 'none'`, `base-uri 'none'`) backs this up.
+- Photos are bounded twice: source type/size checks before decode, then canvas resize plus a
+  stored-data length cap validated again on load/import (12 per plant).
+- Reminders use one interval timer that is cleared on `pagehide`/`beforeunload`; the Electron
+  shell tracks and clears its timers and enforces single-instance, so no zombie work remains.
+- Unsaved-change confirmation appears only when the plant form actually changed; Back, Close,
+  Escape and browser back otherwise leave panels immediately.
+- The icon keeps artwork inside the central safe zone and was proofed under circle, squircle and
+  rounded masks plus 96/64/48/32 px sizes before the rest of the app was finished.
+
+## Bugs found during development
+
+- The first icon droplet read as a plain ball at small sizes; it was redrawn as a true teardrop
+  and moved away from the leaf tip so it stays distinct in launcher masks.
+- A full-canvas per-pixel gradient in the icon generator was too slow; gradients are now rendered
+  small and upscaled, with identical visual results.
+- The desktop preload bridge name must match what the app checks (`PlantForgeNative`); a mismatch
+  silently disables native notifications, so it is covered by inspection in tests.
+
+## Motion audit (reaffirmed A.R.J animation law)
+
+- Gaps found: sheets vanished instantly on close, chip/danger/icon buttons had no motion,
+  no press or disabled states, no loading state for photo/backup work, errors appeared
+  silently, statistic bars animated `width` and switches animated `left` (both layout).
+- Fix pattern: one motion-token layer (`--ease`, durations) plus transform/opacity-only
+  keyframes; a static test bans layout-property transitions and non-transform/opacity
+  keyframes so regressions fail CI, not users.
+- Exit animations need single-flight guards: sheet close, Done/Snooze and photo delete all
+  disable their controls before the exit starts, or a fast double tap double-applies.
+- Entrance stagger is for view/sheet entry only. Replaying it on every search keystroke or
+  in-place rerender feels like lag; typing and refresh paths use no stagger or opacity only.
+- Reduced motion must be honored in JS too, not just CSS: exit delays collapse to zero,
+  smooth scrolling becomes instant, and shake is skipped.
+- Verify smoothness with numbers, but calibrate to the environment: a blank page in this
+  headless VM already shows ~67ms p95 frames, so assert median frame and synchronous
+  interaction cost during spaced navigation, and report p95/max/long tasks.
+- Scrolling after a DOM rebuild forces synchronous layout of the whole new view
+  (~67ms per switch here); scroll first, while the old layout is still clean, and only
+  when actually scrolled. Date math in hot paths uses UTC day numbers, not Date parsing:
+  statistics went from 2.8ms to 0.14ms per call, and is computed once per render.
+
+## Reusable lessons for later FORGE apps
+
+- Generate `GUIDE.md` from the in-app guide data so the two can never drift; test heading sync.
+- Sanitize on every boundary: storage load, import, and form save all pass through one validator.
+- Keep competitor-paywalled basics free where feasible, and state technical limits in the guide
+  and README instead of implying cloud features that do not exist.
+- Proof icons early; mask cropping problems are cheapest to fix before screenshots exist.

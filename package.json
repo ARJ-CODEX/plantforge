@@ -1,0 +1,14 @@
+{
+  "name": "plantforge",
+  "version": "1.0.0",
+  "description": "PlantForge installable Android and Windows plant care app by A.R.J.",
+  "author": "A.R.J",
+  "homepage": "https://github.com/ARJ-CODEX/plantforge",
+  "repository": { "type": "git", "url": "https://github.com/ARJ-CODEX/plantforge.git" },
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:browser": "node tests/browser-check.mjs"
+  }
+}

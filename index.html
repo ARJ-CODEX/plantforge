@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="description" content="PlantForge by A.R.J. Plant collection, care schedules, growth photos and reminders. Offline, private, installable for Android and Windows.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>PlantForge</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><img src="icon-192.png" alt="" width="40" height="40"><div><strong>PlantForge</strong><span>FORGE plant care</span></div></div>
+    <div class="top-actions">
+      <button id="btn-reminder-state" class="chip-btn" type="button" aria-label="Reminder status"></button>
+      <button id="btn-add-top" class="primary-btn" type="button">+ Add Plant</button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section id="view-today" class="view" aria-label="Today">
+      <div class="boot-loading" role="status"><div class="spinner" aria-hidden="true"></div><span>Loading your greenhouse</span></div>
+    </section>
+    <section id="view-collection" class="view" aria-label="Collection" hidden></section>
+    <section id="view-species" class="view" aria-label="Species library" hidden></section>
+    <section id="view-stats" class="view" aria-label="Statistics" hidden></section>
+    <section id="view-more" class="view" aria-label="More" hidden></section>
+  </main>
+  <nav class="canopy-nav" aria-label="Main">
+    <button type="button" data-view="today" class="nav-btn is-active"><span class="nav-ico" aria-hidden="true">&#9728;</span>Today</button>
+    <button type="button" data-view="collection" class="nav-btn"><span class="nav-ico" aria-hidden="true">&#10047;</span>Collection</button>
+    <button type="button" data-view="species" class="nav-btn"><span class="nav-ico" aria-hidden="true">&#10087;</span>Species</button>
+    <button type="button" data-view="stats" class="nav-btn"><span class="nav-ico" aria-hidden="true">&#9776;</span>Stats</button>
+    <button type="button" data-view="more" class="nav-btn"><span class="nav-ico" aria-hidden="true">&#8943;</span>More</button>
+  </nav>
+</div>
+<div id="overlay-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:20px;text-align:center">PlantForge needs JavaScript to run. Your plant data stays on this device.</p></noscript>
+<script src="core.js"></script>
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

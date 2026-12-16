@@ -1,0 +1,67 @@
+# PlantForge
+
+PlantForge is an installable plant care application for **Android** and **Windows** by **A.R.J**.
+It keeps a plant collection with species care profiles, watering, fertilizing, pruning and
+repotting schedules, due and overdue tracking, growth photos, health notes, local reminders,
+statistics and validated backup/restore. Everything works offline and stays on the device.
+
+![PlantForge icon](icon-512.png)
+
+## Features
+
+- **Today view** — overdue and due care first, then the next seven days; mark Done or Snooze.
+- **Collection** — search, filter (due, overdue, health, location, light) and sort plants.
+- **Species library** — 24 care profiles with light, humidity, difficulty, safety notes and tips.
+- **Four care schedules per plant** — watering, fertilizing, pruning and repotting, each with its
+  own interval, last-done date and on/off switch. Competitors commonly paywall these; in
+  PlantForge they are free.
+- **Growth tracking** — dated photos (resized and bounded on-device, 12 per plant) and height
+  measurements with a growth summary.
+- **Health notes** — dated health, growth and general notes plus a health status per plant.
+- **Reminders** — local, on-device due-care notifications at a chosen hour. No account, no server.
+- **Statistics** — totals, due/overdue counts, care completed in 30 days, breakdowns by health,
+  light and location.
+- **Backup/restore** — export and import a validated JSON backup; merge or replace on restore.
+- **Polished motion** — every tap, menu, panel, list, loading, success and error state is
+  animated with compositor-friendly transform/opacity only, stays smooth under CPU
+  throttling, and fully respects the reduced-motion setting.
+- **PlantForge Pro** — planned paid tier with license-key activation architecture and sponsor
+  options that appear only when the owner publishes real payment details. The free version is
+  complete for everyday plant care.
+
+## Install
+
+- **Android:** install the APK produced by the Android workflow (`.github/workflows/android.yml`),
+  or build locally from `mobile/` with Capacitor (`npm install`, `npm run stage`,
+  `npx cap add android`, `npx cap sync android`, then build in Android Studio or Gradle).
+- **Windows:** run the NSIS installer or the portable executable produced by the Windows workflow
+  (`.github/workflows/windows.yml`), or build locally from `desktop/` (`npm install`, `npm run dist`).
+
+Release builds are unsigned until the owner configures signing secrets; Android may warn about
+installing an unsigned/debug APK and Windows SmartScreen may warn about an unsigned installer.
+
+## Privacy and data safety
+
+- No account, no tracking, no network requirement. Data is stored only on the device.
+- Imported backups and stored data are validated and sanitized before use; untrusted text is
+  rendered as text, never as HTML. A strict Content Security Policy is applied.
+- Photos are validated by type, resized on-device and size-bounded.
+
+## Documentation
+
+- [User guide](GUIDE.md) — complete guide, synced with the in-app guide.
+- [Research](docs/RESEARCH.md) — competitor and standards research behind the design.
+- [Lessons learned](docs/LESSONS_LEARNED.md) — decisions, bugs and reusable lessons.
+- [Changelog](CHANGELOG.md)
+
+## Development
+
+```sh
+npm test            # automated test suite (Node test runner)
+npm run test:browser  # real Chromium workflow, overflow and console checks + screenshots
+```
+
+## License
+
+Proprietary A.R.J License. Copyright (c) A.R.J. All rights reserved.
+Owner: A.R.J — https://github.com/ARJ-CODEX

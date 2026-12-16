@@ -1,0 +1,803 @@
+/* PlantForge application. Copyright (c) A.R.J. All rights reserved. */
+(function () {
+  "use strict";
+  var C = window.PlantForgeCore;
+  var GUIDE = window.PlantForgeGuide || [];
+  var STORE_KEY = "plantforge.v1";
+  var state = load();
+  var view = "today";
+  var ui = { query: "", filter: "all", speciesQuery: "" };
+  var overlayStack = [];
+  var suppressPop = false;
+  var toastTimer = null;
+  var reminderTimer = null;
+  var viewEnterTimer = null;
+  var motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  function reducedMotion() { return !!(motionQuery && motionQuery.matches); }
+  function motionDelay(ms) { return reducedMotion() ? 0 : ms; }
+  /* Stagger entrance for a list/grid/menu: transform+opacity, delay capped so
+     long lists never feel slow. Only applied on view/sheet entry, never while
+     typing in search (that would replay on every keystroke and feel like lag). */
+  function stagger(container) {
+    if (!container) return container;
+    container.classList.add("stagger");
+    Array.prototype.forEach.call(container.children, function (child, i) {
+      if (i > 8) return; /* only the first screenful animates; the rest is instant */
+      child.classList.add("stagger-item");
+      child.style.setProperty("--i", String(i));
+    });
+    return container;
+  }
+  function showStatus(el, msg, kind) {
+    el.className = kind === "error" ? "error-text" : kind === "success" ? "success-text" : "";
+    el.textContent = "";
+    void el.offsetWidth; /* restart the entrance animation for the new message */
+    el.textContent = msg;
+  }
+  function shake(el) {
+    if (!el || reducedMotion()) return;
+    el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+    setTimeout(function () { el.classList.remove("shake"); }, 380);
+  }
+  function setBusy(btn, busy, label) {
+    if (!btn) return;
+    if (busy) {
+      if (btn.dataset.label == null) btn.dataset.label = btn.textContent;
+      btn.disabled = true; btn.classList.add("is-busy"); btn.setAttribute("aria-busy", "true");
+      if (label) btn.textContent = label;
+    } else {
+      btn.disabled = false; btn.classList.remove("is-busy"); btn.removeAttribute("aria-busy");
+      if (btn.dataset.label != null) { btn.textContent = btn.dataset.label; delete btn.dataset.label; }
+    }
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      return C.sanitizeState(raw ? JSON.parse(raw) : null);
+    } catch (e) { return C.sanitizeState(null); }
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
+    catch (e) { toast("Storage is full. Export a backup and remove old photos.", "error"); return false; }
+  }
+  function h(tag, attrs, children) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") el.className = attrs[k];
+      else if (k === "text") el.textContent = attrs[k];
+      else if (k.indexOf("on") === 0) el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] != null) el.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c != null) el.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return el;
+  }
+  function toast(msg, kind) {
+    var t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = kind === "error" ? "is-error" : kind === "success" ? "is-success" : "";
+    void t.offsetWidth; /* restart shake/pop when a toast replaces another */
+    t.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); toastTimer = null; }, 3200);
+  }
+  function fmtDate(d) {
+    if (!d) return "Not scheduled";
+    return new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+  function dueText(s) {
+    if (s.state === "off") return "Off";
+    if (s.days < 0) return Math.abs(s.days) + (Math.abs(s.days) === 1 ? " day overdue" : " days overdue");
+    if (s.days === 0) return "Due today";
+    if (s.days === 1) return "Tomorrow";
+    return "In " + s.days + " days (" + fmtDate(s.due) + ")";
+  }
+  function plantById(id) { return state.plants.filter(function (p) { return p.id === id; })[0] || null; }
+  function speciesName(p) { var sp = C.speciesById(p.speciesId); return sp ? sp.common : (p.speciesName || "Custom species"); }
+
+  /* ---------- Overlay / navigation ---------- */
+  function openSheet(title, meta, build, opts) {
+    var root = document.getElementById("overlay-root");
+    var sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": title });
+    var entry = { el: null, onCloseRequest: null, closing: false, returnFocus: document.activeElement };
+    var head = h("div", { class: "sheet-head" }, [
+      h("div", null, [h("h2", { text: title }), meta ? h("div", { class: "meta", text: meta }) : null]),
+      h("button", { class: "icon-btn", type: "button", "aria-label": "Close", text: "\u2715", onclick: function () { requestClose(entry); } })
+    ]);
+    sheet.appendChild(head);
+    var body = h("div", { class: "sheet-body" }); sheet.appendChild(body);
+    var overlay = h("div", { class: "overlay" + (opts && opts.confirm ? " confirm-sheet" : "") }, [sheet]);
+    overlay.addEventListener("mousedown", function (e) { if (e.target === overlay) requestClose(entry); });
+    entry.el = overlay; entry.body = body; entry.sheet = sheet;
+    overlayStack.push(entry);
+    root.appendChild(overlay);
+    try { history.pushState({ pf: overlayStack.length }, ""); } catch (e) { /* file protocol */ }
+    build(body, entry);
+    var first = sheet.querySelector("input,select,textarea,button:not(.icon-btn)") || sheet.querySelector(".icon-btn");
+    if (first) first.focus();
+    return entry;
+  }
+  function requestClose(entry) {
+    if (entry.closing) return;
+    if (entry.onCloseRequest && entry.onCloseRequest() === false) return;
+    closeSheet(entry, false);
+  }
+  function closeSheet(entry, fromPop) {
+    if (entry.closing) return;
+    var i = overlayStack.indexOf(entry);
+    if (i < 0) return;
+    entry.closing = true;
+    overlayStack.splice(i, 1);
+    entry.el.classList.add("is-closing");
+    entry.el.setAttribute("aria-hidden", "true");
+    var finish = function () {
+      entry.el.remove();
+      var back = entry.returnFocus;
+      if (back && back !== document.body && document.contains(back) && !overlayStack.length) back.focus({ preventScroll: true });
+    };
+    var wait = motionDelay(190);
+    if (wait) setTimeout(finish, wait); else finish();
+    if (!fromPop) { suppressPop = true; try { history.back(); } catch (e) { suppressPop = false; } }
+  }
+  window.addEventListener("popstate", function () {
+    if (suppressPop) { suppressPop = false; return; }
+    var top = overlayStack[overlayStack.length - 1];
+    if (top) {
+      if (top.onCloseRequest && top.onCloseRequest(true) === false) {
+        try { history.pushState({ pf: overlayStack.length }, ""); } catch (e) {}
+        return;
+      }
+      closeSheet(top, true);
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      var top = overlayStack[overlayStack.length - 1];
+      if (top) requestClose(top);
+    }
+  });
+  function confirmSheet(title, message, confirmLabel, onConfirm) {
+    openSheet(title, null, function (body, entry) {
+      body.appendChild(h("p", { text: message }));
+      body.appendChild(h("div", { class: "sheet-actions" }, [
+        h("button", { class: "ghost-btn", type: "button", text: "Keep editing", onclick: function () { closeSheet(entry, false); } }),
+        h("button", { class: "danger-btn", type: "button", text: confirmLabel, onclick: function () { closeSheet(entry, false); onConfirm(); } })
+      ]));
+    }, { confirm: true });
+  }
+
+  /* ---------- Shared pieces ---------- */
+  function badge(text, cls) { return h("span", { class: "badge " + (cls || ""), text: text }); }
+  function plantThumb(p) {
+    if (p.photos.length) return h("img", { class: "plant-thumb", src: p.photos[0].data, alt: "", loading: "lazy", decoding: "async" });
+    return h("div", { class: "plant-avatar", "aria-hidden": "true", text: (p.name || "P").trim().charAt(0).toUpperCase() });
+  }
+  function taskRow(p, s, rerender) {
+    var actions = h("div", { class: "task-actions" });
+    var row;
+    function leaveThen(apply) {
+      /* Guard first: the exit animation must never allow a double completion. */
+      actions.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      apply();
+      if (row) row.classList.add("is-leaving");
+      var wait = motionDelay(190);
+      if (wait) setTimeout(rerender, wait); else rerender();
+    }
+    if (s.state !== "off") {
+      actions.appendChild(h("button", { class: "small-btn done", type: "button", text: "Done", "aria-label": "Mark " + C.TASK_LABEL[s.task] + " done for " + p.name, onclick: function (e) {
+        e.stopPropagation();
+        leaveThen(function () { C.completeTask(p, s.task, C.todayStr()); save(); toast(C.TASK_LABEL[s.task] + " recorded for " + p.name + ".", "success"); });
+      } }));
+      actions.appendChild(h("button", { class: "small-btn", type: "button", text: "Snooze 3d", "aria-label": "Snooze " + C.TASK_LABEL[s.task] + " for " + p.name, onclick: function (e) {
+        e.stopPropagation();
+        leaveThen(function () { var until = C.snoozeTask(p, s.task, 3); save(); toast("Snoozed until " + fmtDate(until) + ".", "success"); });
+      } }));
+    }
+    row = h("div", { class: "task-row" }, [
+      h("div", null, [h("strong", { text: C.TASK_LABEL[s.task] }), h("div", { class: "when", text: dueText(s) })]),
+      badge(s.state === "off" ? "Off" : s.state === "ok" ? "Scheduled" : s.state, s.state),
+      actions
+    ]);
+    return row;
+  }
+  function emptyState(title, text, actions) {
+    return h("div", { class: "empty" }, [
+      h("img", { src: "icon-192.png", alt: "", width: "84", height: "84", style: "border-radius:22px" }),
+      h("h2", { text: title }), h("p", { text: text }),
+      h("div", { class: "row" }, actions)
+    ]);
+  }
+  function addPlantButton(label) { return h("button", { class: "primary-btn", type: "button", text: label || "+ Add Plant", onclick: function () { openPlantForm(null, null); } }); }
+  function sampleButton() {
+    return h("button", { class: "gold-btn", type: "button", text: "Load sample collection", onclick: function () {
+      state.plants = C.samplePlants().concat(state.plants).slice(0, C.LIMITS.plants); save(); toast("Sample collection loaded. Edit or delete any plant.", "success"); render(true);
+    } });
+  }
+
+  /* ---------- Views ---------- */
+  function render(animate) {
+    ["today", "collection", "species", "stats", "more"].forEach(function (v) {
+      var section = document.getElementById("view-" + v);
+      section.hidden = v !== view;
+      section.classList.remove("view-enter");
+    });
+    if (animate && !reducedMotion()) {
+      var active = document.getElementById("view-" + view);
+      active.classList.add("view-enter");
+      if (viewEnterTimer) clearTimeout(viewEnterTimer);
+      /* Remove after entry so later in-place rerenders do not replay it. */
+      viewEnterTimer = setTimeout(function () { active.classList.remove("view-enter"); viewEnterTimer = null; }, 620);
+    }
+    document.querySelectorAll(".nav-btn").forEach(function (b) { b.classList.toggle("is-active", b.dataset.view === view); });
+    var stats = C.statistics(state.plants);
+    var chip = document.getElementById("btn-reminder-state");
+    chip.textContent = stats.dueNow ? stats.dueNow + " care due" : "All caught up";
+    ({ today: renderToday, collection: renderCollection, species: renderSpecies, stats: renderStats, more: renderMore })[view](!!animate, stats);
+  }
+  function hero(title, text, stats) {
+    var pills = (stats || []).map(function (s) {
+      return h("div", { class: "stat-pill" + (s.alert ? " alert" : "") }, [h("b", { text: String(s.value) }), h("span", { text: s.label })]);
+    });
+    return h("div", { class: "hero" }, [h("h1", { text: title }), h("p", { text: text }), pills.length ? stagger(h("div", { class: "hero-stats" }, pills)) : null]);
+  }
+  function renderToday(animate, stats) {
+    var el = document.getElementById("view-today"); el.textContent = "";
+    el.appendChild(hero("Today in the greenhouse", "Care that is due or overdue, then the week ahead. A reminder is a prompt to check the pot: always check the soil before watering.", [
+      { value: stats.total, label: "Plants" }, { value: stats.overdue, label: "Overdue", alert: stats.overdue > 0 },
+      { value: stats.dueToday, label: "Due today" }, { value: stats.upcoming7, label: "Next 7 days" }
+    ]));
+    if (!state.plants.length) {
+      el.appendChild(emptyState("Your collection is empty", "Add your first plant and PlantForge will build its watering, fertilizing, pruning and repotting schedules. Or load the sample collection to explore first.", [addPlantButton("Add your first plant"), sampleButton()]));
+      return;
+    }
+    var due = C.dueList(state.plants);
+    el.appendChild(h("h2", { class: "section" }, ["Needs care now", h("span", { class: "sub", text: due.length ? due.length + " task(s) due or overdue" : "Nothing is due. Well kept." })]));
+    if (!due.length) el.appendChild(h("div", { class: "notice", text: "All caught up. The next tasks are listed below." }));
+    var grid = h("div", { class: "grid" });
+    due.forEach(function (d) {
+      var card = h("article", { class: "card" }, [
+        h("div", { class: "plant-head" }, [plantThumb(d.plant), h("div", null, [h("h3", { text: d.plant.name }), h("div", { class: "meta", text: speciesName(d.plant) + (d.plant.location ? " \u00B7 " + d.plant.location : "") })])]),
+        h("div", { class: "task-rows" }, [taskRow(d.plant, d.status, render)])
+      ]);
+      card.addEventListener("click", function () { openPlantDetail(d.plant.id); });
+      grid.appendChild(card);
+    });
+    el.appendChild(animate ? stagger(grid) : grid);
+    var up = C.upcoming(state.plants, C.todayStr(), 7).filter(function (u) { return u.status.days > 0; });
+    el.appendChild(h("h2", { class: "section" }, ["Coming up this week", h("span", { class: "sub", text: up.length + " scheduled task(s)" })]));
+    var list = h("div", { class: "timeline" });
+    up.slice(0, 20).forEach(function (u) {
+      list.appendChild(h("div", { class: "entry" }, [
+        h("strong", { text: u.plant.name + " \u2014 " + C.TASK_LABEL[u.status.task] }),
+        h("div", { class: "meta", text: dueText(u.status) + (u.plant.location ? " \u00B7 " + u.plant.location : "") })
+      ]));
+    });
+    if (!up.length) list.appendChild(h("div", { class: "entry", text: "Nothing scheduled in the next seven days." }));
+    el.appendChild(animate ? stagger(list) : list);
+  }
+  function renderCollection(animate, stats) {
+    var el = document.getElementById("view-collection"); el.textContent = "";
+    el.appendChild(hero("Plant collection", "Search, filter and sort every plant. Tap a plant for schedules, growth photos, health notes and history.", [
+      { value: state.plants.length, label: "Plants" }, { value: stats.species, label: "Species" }
+    ]));
+    var locations = Array.from(new Set(state.plants.map(function (p) { return p.location; }).filter(Boolean))).sort();
+    var search = h("input", { type: "search", placeholder: "Search name, species or location", value: ui.query, "aria-label": "Search plants" });
+    search.addEventListener("input", function () { ui.query = search.value; renderGrid(false); });
+    var filter = h("select", { "aria-label": "Filter plants" });
+    [["all", "All plants"], ["due", "Due or overdue"], ["overdue", "Overdue only"]]
+      .concat(C.HEALTH.map(function (x) { return ["health:" + x, C.HEALTH_LABEL[x]]; }))
+      .concat(locations.map(function (l) { return ["loc:" + l, "Location: " + l]; }))
+      .concat(C.LIGHTS.map(function (l) { return ["light:" + l, C.LIGHT_LABEL[l]]; }))
+      .forEach(function (o) { filter.appendChild(h("option", { value: o[0], text: o[1] })); });
+    filter.value = ui.filter;
+    filter.addEventListener("change", function () { ui.filter = filter.value; renderGrid(false); });
+    var sort = h("select", { "aria-label": "Sort plants" });
+    [["due", "Sort: next due"], ["name", "Sort: name"], ["acquired", "Sort: newest"], ["health", "Sort: needs attention"]].forEach(function (o) { sort.appendChild(h("option", { value: o[0], text: o[1] })); });
+    sort.value = state.settings.sort;
+    sort.addEventListener("change", function () { state.settings.sort = sort.value; save(); renderGrid(false); });
+    el.appendChild(h("div", { class: "toolbar" }, [search, filter, sort, addPlantButton()]));
+    var holder = h("div"); el.appendChild(holder);
+    function renderGrid(animateGrid) {
+      holder.textContent = "";
+      if (!state.plants.length) {
+        holder.appendChild(emptyState("No plants yet", "Add your first plant, or load the sample collection to see how schedules, photos and notes work.", [addPlantButton("Add your first plant"), sampleButton()]));
+        return;
+      }
+      var plants = C.sortPlants(C.filterPlants(state.plants, ui.query, ui.filter), state.settings.sort);
+      if (!plants.length) {
+        holder.appendChild(emptyState("No plants match", "Try a different search or clear the filter.", [
+          h("button", { class: "gold-btn", type: "button", text: "Clear search and filter", onclick: function () { ui.query = ""; ui.filter = "all"; render(true); } })
+        ]));
+        return;
+      }
+      var grid = h("div", { class: "grid" });
+      plants.forEach(function (p) {
+        var next = C.plantTasks(p).filter(function (s) { return s.due; }).sort(function (a, b) { return a.days - b.days; })[0];
+        var card = h("button", { class: "card plant-card", type: "button", "aria-label": "Open " + p.name }, [
+          h("div", { class: "plant-head" }, [plantThumb(p), h("div", null, [
+            h("h3", { text: p.name }),
+            h("div", { class: "meta", text: speciesName(p) + (p.location ? " \u00B7 " + p.location : "") })
+          ])]),
+          h("div", { class: "task-rows" }, [
+            h("div", null, [badge(C.HEALTH_LABEL[p.health], "health-" + p.health), " ", badge(C.LIGHT_LABEL[p.light])]),
+            next ? h("div", { class: "meta", text: "Next: " + C.TASK_LABEL[next.task] + " \u2014 " + dueText(next).toLowerCase() }) : h("div", { class: "meta", text: "No active schedules" })
+          ])
+        ]);
+        card.addEventListener("click", function () { openPlantDetail(p.id); });
+        grid.appendChild(card);
+      });
+      holder.appendChild(animateGrid ? stagger(grid) : grid);
+    }
+    renderGrid(animate);
+  }
+  function renderSpecies(animate) {
+    var el = document.getElementById("view-species"); el.textContent = "";
+    el.appendChild(hero("Species library", "24 care profiles with light, humidity, difficulty and safety notes. Intervals are starting points; adjust them to your home.", [
+      { value: C.SPECIES.length, label: "Profiles" }
+    ]));
+    var search = h("input", { type: "search", placeholder: "Search species", value: ui.speciesQuery, "aria-label": "Search species" });
+    var holder = h("div");
+    search.addEventListener("input", function () { ui.speciesQuery = search.value; draw(false); });
+    el.appendChild(h("div", { class: "toolbar" }, [search]));
+    el.appendChild(holder);
+    function draw(animateGrid) {
+      holder.textContent = "";
+      var q = ui.speciesQuery.trim().toLowerCase();
+      var list = C.SPECIES.filter(function (s) { return !q || (s.common + " " + s.latin).toLowerCase().indexOf(q) >= 0; });
+      if (!list.length) { holder.appendChild(emptyState("No species match", "Try another name, or add the plant with a custom species name.", [addPlantButton()])); return; }
+      var grid = h("div", { class: "grid" });
+      list.forEach(function (sp) {
+        grid.appendChild(h("article", { class: "card" }, [
+          h("h3", { text: sp.common, style: "margin:0" }),
+          h("div", { class: "meta", text: sp.latin, style: "color:var(--muted);font-style:italic" }),
+          h("div", { class: "kv" }, [
+            h("div", null, [h("span", { text: "Light" }), h("b", { text: C.LIGHT_LABEL[sp.light] })]),
+            h("div", null, [h("span", { text: "Water" }), h("b", { text: "Every " + sp.waterDays + " days" })]),
+            h("div", null, [h("span", { text: "Fertilize" }), h("b", { text: "Every " + sp.fertilizeDays + " days" })]),
+            h("div", null, [h("span", { text: "Difficulty" }), h("b", { text: sp.difficulty })])
+          ]),
+          h("p", { text: sp.tip }),
+          h("p", { class: "meta", text: "Safety: " + sp.safety, style: "color:var(--muted);font-size:.88rem" }),
+          h("button", { class: "gold-btn", type: "button", text: "Use profile", onclick: function () { openPlantForm(null, sp); } })
+        ]));
+      });
+      holder.appendChild(animateGrid ? stagger(grid) : grid);
+    }
+    draw(animate);
+  }
+  function bar(label, value, max, red) {
+    var pct = max ? value / max : 0;
+    return h("div", { class: "bar-row" }, [
+      h("span", { text: label }),
+      h("div", { class: "bar-track" }, [h("div", { class: "bar-fill" + (red ? " red" : ""), style: "--p:" + pct.toFixed(3) })]),
+      h("b", { text: String(value) })
+    ]);
+  }
+  function renderStats(animate, s) {
+    var el = document.getElementById("view-stats"); el.textContent = "";
+    el.appendChild(hero("Statistics", "Collection health, care rhythm and where your plants live.", [
+      { value: s.total, label: "Plants" }, { value: s.completions30, label: "Care in 30 days" },
+      { value: s.photos, label: "Growth photos" }, { value: s.overdue, label: "Overdue", alert: s.overdue > 0 }
+    ]));
+    if (!state.plants.length) { el.appendChild(emptyState("No statistics yet", "Add plants and complete care tasks; your statistics will grow here.", [addPlantButton(), sampleButton()])); return; }
+    var maxHealth = Math.max.apply(null, C.HEALTH.map(function (x) { return s.byHealth[x]; }).concat([1]));
+    var maxLight = Math.max.apply(null, C.LIGHTS.map(function (x) { return s.byLight[x]; }).concat([1]));
+    var locs = Object.keys(s.byLocation).sort(function (a, b) { return s.byLocation[b] - s.byLocation[a]; });
+    var maxLoc = locs.length ? s.byLocation[locs[0]] : 1;
+    var statsGrid = h("div", { class: "grid" }, [
+      h("article", { class: "card" }, [h("h3", { text: "By health" })].concat(C.HEALTH.map(function (x) { return bar(C.HEALTH_LABEL[x], s.byHealth[x], maxHealth, x === "struggling" || x === "watch"); }))),
+      h("article", { class: "card" }, [h("h3", { text: "By light" })].concat(C.LIGHTS.map(function (x) { return bar(C.LIGHT_LABEL[x], s.byLight[x], maxLight); }))),
+      h("article", { class: "card" }, [h("h3", { text: "By location" })].concat(locs.map(function (l) { return bar(l, s.byLocation[l], maxLoc); }))),
+      h("article", { class: "card" }, [
+        h("h3", { text: "Care rhythm" }),
+        h("div", { class: "kv" }, [
+          h("div", null, [h("span", { text: "Completed (30 days)" }), h("b", { text: String(s.completions30) })]),
+          h("div", null, [h("span", { text: "Completed (all time)" }), h("b", { text: String(s.completionsTotal) })]),
+          h("div", null, [h("span", { text: "Due today" }), h("b", { text: String(s.dueToday) })]),
+          h("div", null, [h("span", { text: "Next 7 days" }), h("b", { text: String(s.upcoming7) })])
+        ])
+      ])
+    ]);
+    el.appendChild(animate ? stagger(statsGrid) : statsGrid);
+  }
+  function renderMore(animate) {
+    var el = document.getElementById("view-more"); el.textContent = "";
+    el.appendChild(hero("More", "Guide, reminders, backup, PlantForge Pro and settings. Your data stays on this device.", []));
+    var items = [
+      ["User guide", "Complete guide to every feature, data safety and troubleshooting.", openGuide],
+      ["Reminders and settings", "Local due-care reminders, reminder hour and measurement units.", openSettings],
+      ["Backup and restore", "Export or import your full collection as a validated JSON file.", openBackup],
+      ["PlantForge Pro", state.entitlement.tier === "pro" ? "Pro is active on this device." : "Planned paid tier, license activation and sponsor options.", openPro],
+      ["About PlantForge", "Version, ownership and privacy summary.", openAbout]
+    ];
+    var list = h("div", { class: "menu-list" });
+    items.forEach(function (it) {
+      list.appendChild(h("button", { class: "menu-item", type: "button", onclick: it[2] }, [
+        h("div", null, [h("h3", { text: it[0] }), h("p", { text: it[1] })]),
+        h("span", { "aria-hidden": "true", text: "\u203A" })
+      ]));
+    });
+    el.appendChild(animate ? stagger(list) : list);
+  }
+
+  /* ---------- Plant detail ---------- */
+  function openPlantDetail(id) {
+    var p = plantById(id); if (!p) return;
+    var sp = C.speciesById(p.speciesId);
+    openSheet(p.name, speciesName(p) + (sp ? " \u00B7 " + sp.latin : "") + (p.location ? " \u00B7 " + p.location : ""), function (body, entry) {
+      var firstDraw = true;
+      function draw() {
+        body.textContent = "";
+        body.className = firstDraw ? "sheet-body" : "sheet-body sheet-body-refresh";
+        var animateSections = firstDraw; firstDraw = false;
+        body.appendChild(h("div", null, [badge(C.HEALTH_LABEL[p.health], "health-" + p.health), " ", badge(C.LIGHT_LABEL[p.light]), p.potCm ? h("span", null, [" ", badge("Pot " + formatSize(p.potCm))]) : null]));
+        if (sp) body.appendChild(h("div", { class: "notice", text: sp.tip + " Safety: " + sp.safety }));
+        if (p.notesText) body.appendChild(h("p", { text: p.notesText }));
+        body.appendChild(h("h3", { text: "Care schedules" }));
+        var rows = h("div", { class: "task-rows" });
+        C.plantTasks(p).forEach(function (s) {
+          var row = taskRow(p, s, function () { draw(); render(); });
+          row.appendChild(h("span", { class: "when", text: "Every " + p.schedules[s.task].intervalDays + "d \u00B7 last " + fmtDate(p.schedules[s.task].lastDone) }));
+          rows.appendChild(row);
+        });
+        body.appendChild(animateSections ? stagger(rows) : rows);
+
+        var growth = C.growthSummary(p);
+        body.appendChild(h("h3", { text: "Growth" }));
+        if (growth) body.appendChild(h("div", { class: "kv" }, [
+          h("div", null, [h("span", { text: "Latest height" }), h("b", { text: formatSize(growth.last.heightCm) })]),
+          h("div", null, [h("span", { text: "Change" }), h("b", { text: (growth.changeCm >= 0 ? "+" : "") + formatSize(Math.abs(growth.changeCm)) + " in " + growth.days + " days" })]),
+          h("div", null, [h("span", { text: "Measurements" }), h("b", { text: String(growth.count) })])
+        ]));
+        else body.appendChild(h("p", { class: "meta", text: "No measurements yet. Add a height to track growth over time.", style: "color:var(--muted)" }));
+        var heightInput = h("input", { type: "number", min: "0", step: "0.1", placeholder: state.settings.units === "in" ? "Height (in)" : "Height (cm)", "aria-label": "Height" });
+        body.appendChild(h("div", { class: "toolbar" }, [heightInput, h("button", { class: "ghost-btn", type: "button", text: "Add measurement", onclick: function () {
+          var v = Number(heightInput.value);
+          if (!isFinite(v) || v <= 0) { toast("Enter a height greater than zero.", "error"); shake(heightInput); heightInput.focus(); return; }
+          p.measures.push({ id: C.uid("m"), date: C.todayStr(), heightCm: state.settings.units === "in" ? v * 2.54 : v });
+          save(); toast("Measurement recorded.", "success"); draw();
+        } })]));
+
+        body.appendChild(h("h3", { text: "Growth photos (" + p.photos.length + "/" + C.LIMITS.photosPerPlant + ")" }));
+        if (p.photos.length) {
+          var grid = h("div", { class: "photo-grid" });
+          p.photos.forEach(function (photo) {
+            grid.appendChild(h("figure", null, [
+              h("img", { src: photo.data, alt: photo.caption || ("Photo of " + p.name), loading: "lazy", decoding: "async" }),
+              h("figcaption", { text: fmtDate(photo.date) + (photo.caption ? " \u00B7 " + photo.caption : "") }),
+              h("button", { class: "small-btn", type: "button", text: "Delete photo", onclick: function (e) {
+                e.target.disabled = true;
+                var figure = e.target.closest ? e.target.closest("figure") : null;
+                if (figure) figure.classList.add("is-leaving");
+                p.photos = p.photos.filter(function (x) { return x.id !== photo.id; }); save(); toast("Photo deleted.", "success");
+                var wait = motionDelay(190);
+                if (wait) setTimeout(function () { draw(); render(); }, wait); else { draw(); render(); }
+              } })
+            ]));
+          });
+          body.appendChild(animateSections ? stagger(grid) : grid);
+        } else body.appendChild(h("p", { text: "No photos yet. Add one to watch this plant grow.", style: "color:var(--muted)" }));
+        var file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "sr-only", "aria-label": "Choose a growth photo" });
+        var photoBtn = h("button", { class: "gold-btn", type: "button", text: "Add growth photo", onclick: function () { file.click(); } });
+        file.addEventListener("change", function () { if (file.files[0]) addPhoto(p, file.files[0], function () { draw(); render(); }, photoBtn); });
+        body.appendChild(h("div", { class: "toolbar" }, [photoBtn, file]));
+
+        body.appendChild(h("h3", { text: "Health and growth notes" }));
+        var noteKind = h("select", { "aria-label": "Note type" }, [["health", "Health"], ["growth", "Growth"], ["general", "General"]].map(function (o) { return h("option", { value: o[0], text: o[1] }); }));
+        var noteText = h("textarea", { rows: "3", maxlength: "2000", placeholder: "Example: New leaf unfurling; checked for pests, none found.", "aria-label": "Note text" });
+        body.appendChild(h("label", { class: "field" }, ["Note type", noteKind]));
+        body.appendChild(h("label", { class: "field" }, ["Note", noteText]));
+        body.appendChild(h("button", { class: "gold-btn", type: "button", text: "Add note", onclick: function () {
+          if (!noteText.value.trim()) { toast("Write a note first.", "error"); shake(noteText); noteText.focus(); return; }
+          p.notes.unshift({ id: C.uid("note"), date: C.todayStr(), kind: noteKind.value, text: noteText.value.trim() });
+          save(); toast("Note added.", "success"); draw();
+        } }));
+        var timeline = h("div", { class: "timeline", style: "margin-top:14px" });
+        p.notes.slice(0, 30).forEach(function (n) {
+          timeline.appendChild(h("div", { class: "entry" }, [h("div", { class: "meta", text: fmtDate(n.date) + " \u00B7 " + n.kind }), h("div", { text: n.text })]));
+        });
+        body.appendChild(animateSections ? stagger(timeline) : timeline);
+
+        body.appendChild(h("h3", { text: "Care history" }));
+        var hist = h("div", { class: "timeline" });
+        if (!p.log.length) hist.appendChild(h("div", { class: "entry", text: "No care recorded yet." }));
+        p.log.slice(0, 30).forEach(function (e) {
+          hist.appendChild(h("div", { class: "entry" }, [h("strong", { text: C.TASK_LABEL[e.task] }), h("div", { class: "meta", text: fmtDate(e.date) + (e.note ? " \u00B7 " + e.note : "") })]));
+        });
+        body.appendChild(animateSections ? stagger(hist) : hist);
+
+        body.appendChild(h("div", { class: "sheet-actions" }, [
+          h("button", { class: "primary-btn", type: "button", text: "Edit plant", onclick: function () { closeSheet(entry, false); setTimeout(function () { openPlantForm(p, null); }, 60); } }),
+          h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } }),
+          h("button", { class: "danger-btn", type: "button", text: "Delete plant", onclick: function () {
+            confirmSheet("Delete " + p.name + "?", "The plant, its schedules, notes and photos will be removed from this device. Export a backup first if you may need them.", "Delete plant", function () {
+              state.plants = state.plants.filter(function (x) { return x.id !== p.id; }); save(); closeSheet(entry, false); toast(p.name + " deleted.", "success"); render(true);
+            });
+          } })
+        ]));
+      }
+      draw();
+    });
+  }
+  function formatSize(cm) {
+    return state.settings.units === "in" ? (cm / 2.54).toFixed(1) + " in" : Math.round(cm * 10) / 10 + " cm";
+  }
+  function addPhoto(p, file, done, btn) {
+    if (p.photos.length >= C.LIMITS.photosPerPlant) { toast("Photo limit reached for this plant. Delete an old photo first.", "error"); return; }
+    if (["image/jpeg", "image/png", "image/webp"].indexOf(file.type) < 0) { toast("Use a JPEG, PNG or WebP image.", "error"); shake(btn); return; }
+    if (file.size > 12 * 1024 * 1024) { toast("That image is larger than 12 MB.", "error"); shake(btn); return; }
+    setBusy(btn, true, "Processing photo");
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        var quality = 0.82, data = canvas.toDataURL("image/jpeg", quality);
+        while (data.length > C.LIMITS.photoBytes && quality > 0.35) { quality -= 0.12; data = canvas.toDataURL("image/jpeg", quality); }
+        if (!C.validPhoto(data)) { toast("That photo could not be stored safely.", "error"); return; }
+        p.photos.unshift({ id: C.uid("photo"), date: C.todayStr(), caption: "", data: data });
+        if (save()) toast("Growth photo added.", "success"); else p.photos.shift();
+        done();
+      } finally { URL.revokeObjectURL(url); setBusy(btn, false); }
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); setBusy(btn, false); toast("That image could not be read.", "error"); };
+    img.src = url;
+  }
+
+  /* ---------- Plant form ---------- */
+  function openPlantForm(existing, species) {
+    var base = existing || C.sanitizePlant({ speciesId: species ? species.id : "", acquired: C.todayStr() });
+    openSheet(existing ? "Edit plant" : "Add plant", species ? "Profile: " + species.common : "Schedules can be adjusted at any time.", function (body, entry) {
+      var fields = {};
+      function field(label, input) { fields[label] = input; return h("label", { class: "field" }, [label, input]); }
+      var name = h("input", { type: "text", maxlength: "80", value: existing ? base.name : "", placeholder: "Example: Mona" });
+      var speciesSel = h("select");
+      speciesSel.appendChild(h("option", { value: "", text: "Custom species" }));
+      C.SPECIES.forEach(function (sp) { speciesSel.appendChild(h("option", { value: sp.id, text: sp.common })); });
+      speciesSel.value = base.speciesId;
+      var speciesNameInput = h("input", { type: "text", maxlength: "80", value: base.speciesName || "", placeholder: "Custom species name (if not listed)" });
+      var location = h("input", { type: "text", maxlength: "60", value: base.location || "", placeholder: "Example: Living room" });
+      var light = h("select"); C.LIGHTS.forEach(function (l) { light.appendChild(h("option", { value: l, text: C.LIGHT_LABEL[l] })); }); light.value = base.light;
+      var pot = h("input", { type: "number", min: "0", max: "500", step: "0.5", value: base.potCm || "", placeholder: "Pot diameter (cm)" });
+      var acquired = h("input", { type: "date", value: base.acquired });
+      var health = h("select"); C.HEALTH.forEach(function (x) { health.appendChild(h("option", { value: x, text: C.HEALTH_LABEL[x] })); }); health.value = base.health;
+      var notes = h("textarea", { rows: "3", maxlength: "2000", placeholder: "Soil mix, source, anything worth remembering." }); notes.value = base.notesText || "";
+      body.appendChild(h("div", { class: "form-grid" }, [
+        field("Plant name *", name), field("Species profile", speciesSel),
+        field("Custom species name", speciesNameInput), field("Location", location),
+        field("Light", light), field("Pot diameter (cm)", pot),
+        field("Acquired date", acquired), field("Health", health)
+      ]));
+      body.appendChild(field("Notes", notes));
+      body.appendChild(h("h3", { text: "Care intervals (days)" }));
+      var intervalInputs = {}, enabledInputs = {}, lastInputs = {};
+      var grid = h("div", { class: "form-grid" });
+      C.TASKS.forEach(function (t) {
+        intervalInputs[t] = h("input", { type: "number", min: "1", max: "3650", step: "1", value: base.schedules[t].intervalDays });
+        lastInputs[t] = h("input", { type: "date", value: base.schedules[t].lastDone });
+        enabledInputs[t] = h("input", { type: "checkbox", class: "switch" }); enabledInputs[t].checked = base.schedules[t].enabled;
+        grid.appendChild(field(C.TASK_LABEL[t] + " every (days)", intervalInputs[t]));
+        grid.appendChild(field(C.TASK_LABEL[t] + " last done", lastInputs[t]));
+        var row = h("div", { class: "switch-row" }, [h("div", null, [h("strong", { text: C.TASK_LABEL[t] + " schedule" }), h("p", { text: "Turn off if this plant does not need it." })]), enabledInputs[t]]);
+        grid.appendChild(row);
+      });
+      body.appendChild(grid);
+      speciesSel.addEventListener("change", function () {
+        var sp = C.speciesById(speciesSel.value);
+        if (!sp) return;
+        light.value = sp.light;
+        intervalInputs.water.value = sp.waterDays; intervalInputs.fertilize.value = sp.fertilizeDays;
+        intervalInputs.prune.value = sp.pruneDays; intervalInputs.repot.value = sp.repotDays;
+        toast(sp.common + " profile applied. Adjust any interval you like.", "success");
+      });
+      function snapshot() {
+        return JSON.stringify([name.value, speciesSel.value, speciesNameInput.value, location.value, light.value, pot.value, acquired.value, health.value, notes.value]
+          .concat(C.TASKS.map(function (t) { return intervalInputs[t].value + "|" + lastInputs[t].value + "|" + enabledInputs[t].checked; })));
+      }
+      var initial = snapshot();
+      entry.onCloseRequest = function () {
+        if (snapshot() === initial) return true;
+        confirmSheet("Discard unsaved changes?", "This plant form has changes that have not been saved.", "Discard changes", function () {
+          initial = snapshot(); closeSheet(entry, false);
+        });
+        return false;
+      };
+      var error = h("p", { class: "error-text", role: "alert" });
+      body.appendChild(error);
+      body.appendChild(h("div", { class: "sheet-actions" }, [
+        h("button", { class: "primary-btn", type: "button", text: existing ? "Save changes" : "Add plant", onclick: function () {
+          if (!name.value.trim()) { showStatus(error, "Give the plant a name.", "error"); shake(name); name.focus(); return; }
+          var schedules = {};
+          C.TASKS.forEach(function (t) {
+            schedules[t] = { enabled: enabledInputs[t].checked, intervalDays: Number(intervalInputs[t].value), lastDone: lastInputs[t].value, snoozedUntil: existing ? base.schedules[t].snoozedUntil : "" };
+          });
+          var clean = C.sanitizePlant({
+            id: existing ? base.id : C.uid("plant"), name: name.value, speciesId: speciesSel.value,
+            speciesName: speciesNameInput.value, location: location.value, light: light.value,
+            potCm: Number(pot.value), acquired: acquired.value, health: health.value, notesText: notes.value,
+            schedules: schedules, photos: base.photos, notes: base.notes, log: base.log, measures: base.measures, createdAt: base.createdAt
+          });
+          if (existing) state.plants = state.plants.map(function (p) { return p.id === clean.id ? clean : p; });
+          else {
+            if (state.plants.length >= C.LIMITS.plants) { showStatus(error, "Collection limit reached (" + C.LIMITS.plants + " plants).", "error"); shake(error); return; }
+            state.plants.unshift(clean);
+          }
+          if (!save()) return;
+          initial = snapshot();
+          closeSheet(entry, false);
+          toast(existing ? "Plant saved." : clean.name + " added to your collection.", "success");
+          view = "collection"; render(true);
+        } }),
+        h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { requestClose(entry); } })
+      ]));
+    });
+  }
+
+  /* ---------- More sheets ---------- */
+  function openGuide() {
+    openSheet("PlantForge user guide", "Synced with GUIDE.md in the repository.", function (body, entry) {
+      var wrap = h("div", { class: "guide-body" });
+      GUIDE.forEach(function (g) { wrap.appendChild(h("h3", { text: g[0] })); wrap.appendChild(h("p", { text: g[1] })); });
+      stagger(wrap);
+      body.appendChild(wrap);
+      body.appendChild(h("div", { class: "sheet-actions" }, [h("button", { class: "gold-btn", type: "button", text: "Close guide", onclick: function () { closeSheet(entry, false); } })]));
+    });
+  }
+  function openSettings() {
+    openSheet("Reminders and settings", "Reminders are generated locally on this device.", function (body, entry) {
+      var rem = h("input", { type: "checkbox", class: "switch", "aria-label": "Enable reminders" }); rem.checked = state.settings.reminders;
+      var hour = h("input", { type: "number", min: "0", max: "23", step: "1", value: state.settings.reminderHour, "aria-label": "Reminder hour" });
+      var units = h("select", { "aria-label": "Measurement units" }, [h("option", { value: "cm", text: "Centimeters" }), h("option", { value: "in", text: "Inches" })]);
+      units.value = state.settings.units;
+      body.appendChild(h("div", { class: "switch-row" }, [h("div", null, [h("strong", { text: "Due-care reminders" }), h("p", { text: "Notify once a day when care is due, at the hour below." })]), rem]));
+      body.appendChild(h("label", { class: "field" }, ["Reminder hour (0-23)", hour]));
+      body.appendChild(h("label", { class: "field" }, ["Measurement units", units]));
+      body.appendChild(h("div", { class: "sheet-actions" }, [
+        h("button", { class: "primary-btn", type: "button", text: "Save settings", onclick: function () {
+          state.settings.reminders = rem.checked;
+          state.settings.reminderHour = C.clamp(hour.value, 0, 23);
+          state.settings.units = units.value;
+          save(); closeSheet(entry, false); toast("Settings saved.", "success"); render(true);
+          if (rem.checked) requestNotificationPermission();
+        } }),
+        h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })
+      ]));
+    });
+  }
+  function requestNotificationPermission() {
+    if (window.PlantForgeNative && window.PlantForgeNative.notify) return;
+    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  }
+  function checkReminders() {
+    if (!state.settings.reminders) return;
+    var now = new Date();
+    if (now.getHours() !== state.settings.reminderHour) return;
+    var due = C.dueList(state.plants);
+    if (!due.length) return;
+    var key = "plantforge.reminded." + C.todayStr();
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch (e) {}
+    var title = "PlantForge: " + due.length + " care task(s) due";
+    var text = due.slice(0, 3).map(function (d) { return d.plant.name + " (" + C.TASK_LABEL[d.status.task] + ")"; }).join(", ");
+    if (window.PlantForgeNative && window.PlantForgeNative.notify) window.PlantForgeNative.notify(title, text);
+    else if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body: text, icon: "icon-192.png" });
+  }
+  function openBackup() {
+    openSheet("Backup and restore", "Backups include plants, schedules, notes, measurements and photos.", function (body, entry) {
+      body.appendChild(h("div", { class: "notice", text: "Keep backups somewhere safe. Anyone with the backup file can read your collection. Import validates the file before anything changes." }));
+      var file = h("input", { type: "file", accept: "application/json,.json", class: "sr-only", "aria-label": "Choose a backup file" });
+      var status = h("p", { role: "status" });
+      file.addEventListener("change", function () {
+        var f = file.files[0]; if (!f) return;
+        if (f.size > C.LIMITS.importBytes) { showStatus(status, "That file is larger than 6 MB and was rejected.", "error"); shake(status); return; }
+        status.className = "status-busy"; status.setAttribute("aria-busy", "true");
+        status.textContent = "Reading and validating backup";
+        f.text().then(function (text) {
+          status.removeAttribute("aria-busy");
+          var imported;
+          try { imported = C.parseImport(text); }
+          catch (e) { showStatus(status, e.message, "error"); shake(status); return; }
+          showStatus(status, "Valid backup with " + imported.plants.length + " plant(s). Choose how to restore it.", "success");
+          var actions = h("div", { class: "sheet-actions" }, [
+            h("button", { class: "gold-btn", type: "button", text: "Merge with my collection", onclick: function () {
+              var result = C.mergeImport(state, imported); state = result.state; save();
+              toast("Merged: " + result.added + " added, " + result.updated + " updated.", "success");
+              closeSheet(entry, false); render(true);
+            } }),
+            h("button", { class: "danger-btn", type: "button", text: "Replace my collection", onclick: function () {
+              confirmSheet("Replace your collection?", "Your current " + state.plants.length + " plant(s) will be replaced by the backup.", "Replace collection", function () {
+                state = C.sanitizeState({ plants: imported.plants, settings: imported.settings, entitlement: state.entitlement });
+                save(); toast("Collection restored from backup.", "success"); closeSheet(entry, false); render(true);
+              });
+            } })
+          ]);
+          body.appendChild(actions);
+        }).catch(function () {
+          status.removeAttribute("aria-busy");
+          showStatus(status, "That file could not be read.", "error"); shake(status);
+        });
+      });
+      body.appendChild(h("div", { class: "sheet-actions" }, [
+        h("button", { class: "primary-btn", type: "button", text: "Export backup", onclick: function () {
+          var blob = new Blob([C.makeExport(state)], { type: "application/json" });
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = "plantforge-backup-" + C.todayStr() + ".json";
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+          toast("Backup exported.", "success");
+        } }),
+        h("button", { class: "gold-btn", type: "button", text: "Import backup", onclick: function () { file.click(); } }),
+        file,
+        h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })
+      ]));
+      body.appendChild(status);
+    });
+  }
+  function openPro() {
+    openSheet("PlantForge Pro", state.entitlement.tier === "pro" ? "Pro is active on this device." : "Free version stays complete for everyday plant care.", function (body, entry) {
+      body.appendChild(h("p", { text: "Pro is a planned paid tier for advanced features such as larger photo history, seasonal schedule adjustment and household sharing. No payment is taken in this build." }));
+      body.appendChild(h("div", { class: "notice", text: "Sponsor and crypto payment options will appear here only when the owner publishes real payment details. PlantForge never invents a checkout, price or wallet address." }));
+      var key = h("input", { type: "text", placeholder: "PF-XXXX-XXXX-XXXX", maxlength: "40", "aria-label": "License key", value: state.entitlement.licenseKey || "" });
+      var status = h("p", { role: "status" });
+      body.appendChild(h("label", { class: "field" }, ["License key", key]));
+      body.appendChild(status);
+      body.appendChild(h("div", { class: "sheet-actions" }, [
+        h("button", { class: "gold-btn", type: "button", text: "Activate license", onclick: function () {
+          if (C.validLicenseKey(key.value)) {
+            state.entitlement = { tier: "pro", licenseKey: key.value.trim().toUpperCase() }; save();
+            showStatus(status, "License accepted. Pro is active on this device.", "success"); toast("PlantForge Pro activated.", "success"); render();
+          } else { showStatus(status, "That key format is not valid. Check the key and try again.", "error"); shake(key); key.focus(); }
+        } }),
+        h("button", { class: "ghost-btn", type: "button", text: "Sponsor (coming soon)", disabled: "disabled", "aria-disabled": "true" }),
+        h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })
+      ]));
+    });
+  }
+  function openAbout() {
+    openSheet("About PlantForge", "FORGE plant care by A.R.J.", function (body, entry) {
+      body.appendChild(h("div", { class: "kv" }, [
+        h("div", null, [h("span", { text: "Version" }), h("b", { text: "1.0.0" })]),
+        h("div", null, [h("span", { text: "Owner" }), h("b", { text: "A.R.J" })]),
+        h("div", null, [h("span", { text: "Platforms" }), h("b", { text: "Android and Windows" })]),
+        h("div", null, [h("span", { text: "Data" }), h("b", { text: "Local only, offline" })])
+      ]));
+      body.appendChild(h("p", { text: "PlantForge keeps your plant collection, care schedules, growth photos and health notes on your device. There is no account and no tracking. Releases are published by the owner at github.com/ARJ-CODEX." }));
+      body.appendChild(h("div", { class: "sheet-actions" }, [h("button", { class: "gold-btn", type: "button", text: "Close", onclick: function () { closeSheet(entry, false); } })]));
+    });
+  }
+
+  /* ---------- Boot / lifecycle ---------- */
+  document.querySelectorAll(".nav-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (view === b.dataset.view) { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
+      view = b.dataset.view;
+      /* Scroll before rendering: scrolling after a DOM rebuild forces a
+         synchronous layout of the whole new view and janks the transition. */
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
+      render(true);
+      document.getElementById("main").focus({ preventScroll: true });
+    });
+  });
+  document.getElementById("btn-add-top").addEventListener("click", function () { openPlantForm(null, null); });
+  document.getElementById("btn-reminder-state").addEventListener("click", function () { view = "today"; if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" }); render(true); });
+  reminderTimer = setInterval(checkReminders, 60000);
+  checkReminders();
+  function cleanup() {
+    if (reminderTimer) { clearInterval(reminderTimer); reminderTimer = null; }
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    if (viewEnterTimer) { clearTimeout(viewEnterTimer); viewEnterTimer = null; }
+  }
+  document.addEventListener("visibilitychange", function () {
+    document.body.classList.toggle("is-hidden", document.hidden);
+  });
+  window.addEventListener("pagehide", cleanup);
+  window.addEventListener("beforeunload", cleanup);
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache is optional */ });
+  }
+  render(true);
+})();
