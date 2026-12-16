@@ -2,19 +2,17 @@
 
 Research performed before building PlantForge 1.0.0. Copyright (c) A.R.J.
 
-## Competitors
+## Market patterns reviewed
 
-- **Planta** builds per-plant schedules for watering, fertilizing, misting, repotting and pruning
-  that adapt to home environment, weather and plant type; watering reminders are free while other
-  schedules, identification and diagnosis are premium. Sources:
-  https://bestplantcareapp.com/blog/planta-vs-greg/ and https://fruitpunch.ai/best/best-plant-care-apps
-- **Greg** focuses on how much water each pot needs (pot size, light, weather) with free
-  identification and community; smart reminders are paid (Super Greg). Sources:
-  https://bestplantcareapp.com/ and https://elevenapril.com/blog/planta-vs-greg.html
-- **PictureThis / Pl@ntNet** center on photo identification; Pl@ntNet identification is free.
-  Source: https://apppick.ai/best/best-plant-care-apps/
+- Schedule-first plant care apps build per-plant schedules for watering, fertilizing, misting,
+  repotting and pruning that adapt to home environment, weather and plant type; watering
+  reminders are commonly free while other schedules, identification and diagnosis are premium.
+- Water-amount-focused apps estimate how much water each pot needs from pot size, light and
+  weather, with free identification and community features; smart reminders are paid.
+- Photo-identification apps center on identifying species from photos; some identification
+  services are free.
 
-### Decisions from competitor research
+### Decisions from market research
 
 - Fertilizing, pruning and repotting schedules are commonly paywalled. PlantForge keeps all four
   care schedules free and high quality, per the owner's rule.

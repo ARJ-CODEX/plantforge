@@ -79,5 +79,5 @@ test("JS motion paths are guarded against double actions", () => {
   assert.ok(js.includes("renderGrid(false)") && js.includes("draw(false)"),
     "search typing never replays entrance stagger");
   assert.ok(html.includes("boot-loading"), "boot shows a loading state");
-  assert.ok(read("sw.js").includes("plantforge-v2"), "cache version bumped for new assets");
+  assert.ok(read("sw.js").includes("plantforge-v3"), "cache version bumped for new assets");
 });

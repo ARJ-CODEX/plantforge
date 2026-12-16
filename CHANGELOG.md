@@ -4,6 +4,20 @@ All notable changes to PlantForge are recorded here. Copyright (c) A.R.J.
 
 ## Unreleased
 
+- Data-safety pass: strict calendar-date validation, storage-full rollback with a clear
+  not-saved message and export action, corrupted-storage recovery copy, import preview with
+  overwrite warnings, automatic pre-import backup and undo, delete undo for plants and photos,
+  newer-version backup rejection, and merge overflow reporting instead of silent truncation.
+- Reminder catch-up later the same day, whole-hour validation, and stale reminder keys pruned.
+- Snooze offers 1, 3 or 7 days as documented; growth change shows its sign; health sort puts
+  struggling plants first; next-7-days counts exclude today consistently.
+- Service worker caches assets independently so one missing binary cannot disable offline
+  support, pages are network-first with offline fallback, and `sw.js` is now included in the
+  Android staging and Windows packaging file lists.
+- Photo processing bounds decoded dimensions, shrinks dimensions as well as quality to fit the
+  storage cap, and warns before local storage fills. Small text sizes raised for readability;
+  long names and notes wrap inside their frames.
+
 - Complete motion pass: press/hover/disabled states on every control, staggered view, list,
   menu and timeline entrances, animated sheet open/close (including confirm dialogs), animated
   Done/Snooze/photo-delete exits, success and error toasts, field shake on validation errors,

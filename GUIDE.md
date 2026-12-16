@@ -36,11 +36,11 @@ Search by plant name, species or location. Filter by due, overdue, health, locat
 
 ## Reminders
 
-Enable reminders in More to receive a local notification when care is due, at the hour you choose. Reminders are generated on your device; no account and no server are involved. Your operating system may ask for notification permission.
+Enable reminders in More to receive a local notification when care is due, at the hour you choose. If the app is opened later the same day, the reminder is sent then instead of being missed. Reminders are generated on your device; no account and no server are involved. Your operating system may ask for notification permission.
 
 ## Backup, export and import
 
-In More, export a JSON backup that includes plants, schedules, notes, measurements and photos. Import validates the file before anything changes and can merge with or replace your collection. Keep backups somewhere safe; anyone with the file can read it.
+In More, export a JSON backup that includes plants, schedules, notes, measurements and photos. Import validates the file and shows a preview of what would be added, updated or replaced before anything changes. An automatic backup of your current collection is saved first, and the import can be undone. Keep backups somewhere safe; anyone with the file can read it. Very large collections with many photos can produce a backup over the 6 MB import limit; PlantForge warns you when that happens.
 
 ## Statistics
 
@@ -56,7 +56,7 @@ Your collection is stored only on this device. There is no account, no tracking 
 
 ## Troubleshooting
 
-If a reminder does not appear, check notification permission and the reminder hour in More. If a photo is rejected, use a JPEG, PNG or WebP image; very large images are resized automatically. If storage is full, remove old photos or export a backup and trim the collection. Use Back, Close or Escape to leave any panel; you are only asked to confirm when unsaved changes could be lost.
+If a reminder does not appear, check notification permission and the reminder hour in More. If a photo is rejected, use a JPEG, PNG or WebP image; very large images are resized automatically. If storage is full, the change is rolled back and you are told it was not saved; remove old photos or export a backup and trim the collection. Deleted plants and photos can be undone from the message that appears after deleting. Use Back, Close or Escape to leave any panel; you are only asked to confirm when unsaved changes could be lost.
 
 ## Accessibility and motion
 

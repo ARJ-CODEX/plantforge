@@ -44,7 +44,15 @@
   function speciesById(id) { for (var i = 0; i < SPECIES.length; i++) if (SPECIES[i].id === id) return SPECIES[i]; return null; }
   function clamp(n, lo, hi) { n = Number(n); if (!isFinite(n)) return lo; return Math.min(hi, Math.max(lo, n)); }
   function str(v, max) { return typeof v === "string" ? v.slice(0, max || LIMITS.text) : ""; }
-  function isDateStr(v) { return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T12:00:00")); }
+  function isDateStr(v) {
+    /* Strict calendar check: Date.parse rolls 2026-02-31 over to March, which
+       would silently move a care schedule. Reject impossible dates instead. */
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    var y = +v.slice(0, 4), m = +v.slice(5, 7), d = +v.slice(8, 10);
+    if (y < 1 || m < 1 || m > 12 || d < 1) return false;
+    var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  }
   function todayStr(now) { var d = now ? new Date(now) : new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function utcDay(dateStr) { return Date.UTC(+dateStr.slice(0, 4), +dateStr.slice(5, 7) - 1, +dateStr.slice(8, 10)) / 86400000; }
   function addDays(dateStr, days) {
@@ -73,8 +81,10 @@
     };
   }
   function validPhoto(v) {
-    return typeof v === "string" && v.length <= LIMITS.photoBytes &&
-      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+    if (typeof v !== "string" || v.length > LIMITS.photoBytes) return false;
+    var m = v.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+    /* Canonical base64 only: whole 4-char groups, padding only at the end. */
+    return !!m && m[2].length >= 4 && m[2].length % 4 === 0;
   }
   function sanitizePlant(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -96,8 +106,8 @@
       if (e && typeof e === "object" && TASKS.indexOf(e.task) >= 0 && isDateStr(e.date)) log.push({ id: str(e.id, 60) || uid("log"), task: e.task, date: e.date, note: str(e.note, 300) });
     });
     var measures = [];
-    if (Array.isArray(raw.measures)) raw.measures.slice(0, 200).forEach(function (m) {
-      if (m && typeof m === "object" && isDateStr(m.date) && isFinite(Number(m.heightCm))) measures.push({ id: str(m.id, 60) || uid("m"), date: m.date, heightCm: clamp(m.heightCm, 0, 10000) });
+    if (Array.isArray(raw.measures)) raw.measures.slice(-200).forEach(function (m) {
+      if (m && typeof m === "object" && isDateStr(m.date) && isFinite(Number(m.heightCm)) && Number(m.heightCm) > 0) measures.push({ id: str(m.id, 60) || uid("m"), date: m.date, heightCm: clamp(m.heightCm, 0, 10000) });
     });
     return {
       id: str(raw.id, 60) || uid("plant"),
@@ -116,7 +126,7 @@
   }
   function sanitizeState(raw) {
     var s = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-    var seen = {}, plants = [];
+    var seen = Object.create(null), plants = [];
     if (Array.isArray(s.plants)) s.plants.slice(0, LIMITS.plants).forEach(function (p) {
       var clean = sanitizePlant(p);
       if (clean && !seen[clean.id]) { seen[clean.id] = 1; plants.push(clean); }
@@ -191,7 +201,10 @@
     function earliest(p) { var d = plantTasks(p, today).filter(function (s) { return s.due; }).map(function (s) { return s.days; }); return d.length ? Math.min.apply(null, d) : 99999; }
     if (sort === "name") arr.sort(function (a, b) { return a.name.localeCompare(b.name); });
     else if (sort === "acquired") arr.sort(function (a, b) { return b.acquired.localeCompare(a.acquired); });
-    else if (sort === "health") arr.sort(function (a, b) { return HEALTH.indexOf(b.health) - HEALTH.indexOf(a.health) || a.name.localeCompare(b.name); });
+    else if (sort === "health") {
+      var rank = { struggling: 0, watch: 1, recovering: 2, healthy: 3, thriving: 4 };
+      arr.sort(function (a, b) { return rank[a.health] - rank[b.health] || a.name.localeCompare(b.name); });
+    }
     else {
       var keys = {}; arr.forEach(function (p) { keys[p.id] = earliest(p); });
       arr.sort(function (a, b) { return keys[a.id] - keys[b.id] || a.name.localeCompare(b.name); });
@@ -200,10 +213,11 @@
   }
   function statistics(plants, today) {
     today = today || todayStr();
-    var byHealth = {}, byLight = {}, byLocation = {}, completions30 = 0, completionsTotal = 0, photos = 0;
+    var byHealth = {}, byLight = {}, byLocation = Object.create(null), completions30 = 0, completionsTotal = 0, photos = 0;
     var dueNow = 0, overdue = 0, dueToday = 0, upcoming7 = 0;
     HEALTH.forEach(function (h) { byHealth[h] = 0; }); LIGHTS.forEach(function (l) { byLight[l] = 0; });
-    var speciesCount = {};
+    var speciesCount = Object.create(null);
+    var cutoff30 = addDays(today, -30);
     plants.forEach(function (p) {
       byHealth[p.health]++; byLight[p.light]++;
       var loc = p.location || "Unassigned"; byLocation[loc] = (byLocation[loc] || 0) + 1;
@@ -212,9 +226,9 @@
       plantTasks(p, today).forEach(function (s) {
         if (s.state === "overdue") { dueNow++; overdue++; }
         else if (s.state === "due") { dueNow++; dueToday++; }
-        if (s.due && s.days >= 0 && s.days <= 7) upcoming7++;
+        if (s.due && s.days >= 1 && s.days <= 7) upcoming7++; /* next 7 days excludes today, matching the Today view */
       });
-      p.log.forEach(function (e) { completionsTotal++; var age = diffDays(e.date, today); if (age >= 0 && age <= 30) completions30++; });
+      p.log.forEach(function (e) { completionsTotal++; if (e.date >= cutoff30 && e.date <= today) completions30++; });
     });
     return {
       total: plants.length, dueNow: dueNow, overdue: overdue, dueToday: dueToday, upcoming7: upcoming7,
@@ -252,15 +266,43 @@
     try { raw = JSON.parse(text); } catch (e) { throw new Error("Backup file is not valid JSON."); }
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Array.isArray(raw.plants)) throw new Error("Backup file does not contain a PlantForge plant list.");
     if (raw.app && raw.app !== "PlantForge") throw new Error("Backup file belongs to a different app.");
-    return sanitizeState(raw);
+    if (raw.version != null && (!isFinite(Number(raw.version)) || Number(raw.version) > VERSION))
+      throw new Error("Backup file was made by a newer PlantForge version. Update the app first.");
+    var clean = sanitizeState(raw);
+    /* meta is informational for the import preview; sanitizeState drops it on save. */
+    clean.meta = { rawPlants: raw.plants.length, droppedPlants: Math.max(0, raw.plants.length - clean.plants.length),
+      version: raw.version == null ? null : Number(raw.version),
+      exportedAt: typeof raw.exportedAt === "string" ? raw.exportedAt.slice(0, 40) : "" };
+    return clean;
   }
   function mergeImport(current, imported) {
-    var byId = {}; current.plants.forEach(function (p) { byId[p.id] = p; });
-    var added = 0, updated = 0;
-    imported.plants.forEach(function (p) { if (byId[p.id]) updated++; else added++; byId[p.id] = p; });
-    var plants = Object.keys(byId).map(function (k) { return byId[k]; }).slice(0, LIMITS.plants);
-    return { state: sanitizeState({ plants: plants, settings: current.settings, entitlement: current.entitlement }), added: added, updated: updated };
+    var byId = Object.create(null), order = [];
+    current.plants.forEach(function (p) { byId[p.id] = p; order.push(p.id); });
+    var added = 0, updated = 0, dropped = 0;
+    imported.plants.forEach(function (p) {
+      if (byId[p.id]) { byId[p.id] = p; updated++; }
+      else if (order.length < LIMITS.plants) { byId[p.id] = p; order.push(p.id); added++; }
+      else dropped++; /* collection full: report it, never truncate silently */
+    });
+    var plants = order.map(function (k) { return byId[k]; });
+    return { state: sanitizeState({ plants: plants, settings: current.settings, entitlement: current.entitlement }), added: added, updated: updated, dropped: dropped };
   }
+  function previewImport(current, imported) {
+    var ids = Object.create(null), photos = 0, notes = 0;
+    current.plants.forEach(function (p) { ids[p.id] = p.name; });
+    var added = 0, updated = 0, overwriteNames = [];
+    imported.plants.forEach(function (p) {
+      photos += p.photos.length; notes += p.notes.length;
+      if (ids[p.id] != null) { updated++; if (overwriteNames.length < 5) overwriteNames.push(ids[p.id]); }
+      else added++;
+    });
+    var room = Math.max(0, LIMITS.plants - current.plants.length);
+    return { total: imported.plants.length, added: added, updated: updated, overwriteNames: overwriteNames,
+      photos: photos, notes: notes, droppedOnMerge: Math.max(0, added - room),
+      droppedInFile: imported.meta ? imported.meta.droppedPlants : 0,
+      exportedAt: imported.meta ? imported.meta.exportedAt : "" };
+  }
+  function stateBytes(state) { try { return JSON.stringify(state).length; } catch (e) { return 0; } }
   function samplePlants(today) {
     today = today || todayStr();
     function mk(name, speciesId, location, pot, acquiredAgo, health, offsets, measures) {
@@ -289,7 +331,7 @@
     nextDue: nextDue, taskStatus: taskStatus, plantTasks: plantTasks, dueList: dueList, upcoming: upcoming,
     completeTask: completeTask, snoozeTask: snoozeTask, filterPlants: filterPlants, sortPlants: sortPlants,
     statistics: statistics, growthSummary: growthSummary, validLicenseKey: validLicenseKey, licenseChecksum: licenseChecksum,
-    makeExport: makeExport, parseImport: parseImport, mergeImport: mergeImport, samplePlants: samplePlants };
+    makeExport: makeExport, parseImport: parseImport, mergeImport: mergeImport, previewImport: previewImport, stateBytes: stateBytes, samplePlants: samplePlants };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.PlantForgeCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

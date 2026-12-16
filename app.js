@@ -4,6 +4,8 @@
   var C = window.PlantForgeCore;
   var GUIDE = window.PlantForgeGuide || [];
   var STORE_KEY = "plantforge.v1";
+  var PRE_IMPORT_KEY = "plantforge.v1.pre-import";
+  var loadWarning = "";
   var state = load();
   var view = "today";
   var ui = { query: "", filter: "all", speciesQuery: "" };
@@ -52,14 +54,44 @@
   }
 
   function load() {
-    try {
-      var raw = localStorage.getItem(STORE_KEY);
-      return C.sanitizeState(raw ? JSON.parse(raw) : null);
-    } catch (e) { return C.sanitizeState(null); }
+    var raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { /* storage unavailable */ }
+    if (!raw) return C.sanitizeState(null);
+    try { return C.sanitizeState(JSON.parse(raw)); }
+    catch (e) {
+      /* Never silently discard unreadable data: keep the original bytes under
+         a recovery key so a later save cannot destroy the only copy. */
+      try { localStorage.setItem(STORE_KEY + ".corrupt-" + C.todayStr(), raw); } catch (e2) { /* best effort */ }
+      loadWarning = "Saved data could not be read. The original was kept for recovery; export a backup after checking your collection.";
+      return C.sanitizeState(null);
+    }
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
-    catch (e) { toast("Storage is full. Export a backup and remove old photos.", "error"); return false; }
+    catch (e) {
+      toast("Storage is full, so that change was not saved. Export a backup and remove old photos.", "error",
+        { label: "Export backup", fn: exportBackup });
+      return false;
+    }
+  }
+  function snapshotState() { return JSON.stringify(state); }
+  /* Persist a mutation; on quota failure roll memory back to the snapshot so
+     the screen never shows data that a reload would lose. */
+  function commit(snapshot) {
+    if (save()) return true;
+    try { state = C.sanitizeState(JSON.parse(snapshot)); } catch (e) { /* keep current */ }
+    return false;
+  }
+  function exportBackup() {
+    var blob = new Blob([C.makeExport(state)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "plantforge-backup-" + C.todayStr() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    if (blob.size > C.LIMITS.importBytes)
+      toast("Backup exported, but it is larger than the 6 MB import limit. Remove old photos or history before relying on it for restore.", "error");
+    else toast("Backup exported.", "success");
   }
   function h(tag, attrs, children) {
     var el = document.createElement(tag);
@@ -72,14 +104,21 @@
     (children || []).forEach(function (c) { if (c != null) el.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return el;
   }
-  function toast(msg, kind) {
+  function toast(msg, kind, action) {
     var t = document.getElementById("toast");
-    t.textContent = msg;
-    t.className = kind === "error" ? "is-error" : kind === "success" ? "is-success" : "";
+    t.textContent = "";
+    t.appendChild(document.createTextNode(msg));
+    if (action && action.label && action.fn) {
+      t.appendChild(h("button", { class: "toast-action", type: "button", text: action.label, onclick: function () {
+        t.classList.remove("show"); if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+        action.fn();
+      } }));
+    }
+    t.className = (kind === "error" ? "is-error" : kind === "success" ? "is-success" : "") + (action ? " has-action" : "");
     void t.offsetWidth; /* restart shake/pop when a toast replaces another */
     t.classList.add("show");
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove("show"); toastTimer = null; }, 3200);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); toastTimer = null; }, action ? 8000 : 3200);
   }
   function fmtDate(d) {
     if (!d) return "Not scheduled";
@@ -186,11 +225,26 @@
     if (s.state !== "off") {
       actions.appendChild(h("button", { class: "small-btn done", type: "button", text: "Done", "aria-label": "Mark " + C.TASK_LABEL[s.task] + " done for " + p.name, onclick: function (e) {
         e.stopPropagation();
-        leaveThen(function () { C.completeTask(p, s.task, C.todayStr()); save(); toast(C.TASK_LABEL[s.task] + " recorded for " + p.name + ".", "success"); });
+        leaveThen(function () {
+          var snap = snapshotState();
+          C.completeTask(p, s.task, C.todayStr());
+          if (commit(snap)) toast(C.TASK_LABEL[s.task] + " recorded for " + p.name + ".", "success");
+        });
       } }));
-      actions.appendChild(h("button", { class: "small-btn", type: "button", text: "Snooze 3d", "aria-label": "Snooze " + C.TASK_LABEL[s.task] + " for " + p.name, onclick: function (e) {
+      actions.appendChild(h("button", { class: "small-btn", type: "button", text: "Snooze", "aria-label": "Snooze " + C.TASK_LABEL[s.task] + " for " + p.name, onclick: function (e) {
         e.stopPropagation();
-        leaveThen(function () { var until = C.snoozeTask(p, s.task, 3); save(); toast("Snoozed until " + fmtDate(until) + ".", "success"); });
+        openSheet("Snooze " + C.TASK_LABEL[s.task] + " for " + p.name, "Use this when the soil is still moist. The schedule itself does not change.", function (body, entry) {
+          body.appendChild(h("div", { class: "sheet-actions" }, [1, 3, 7].map(function (d) {
+            return h("button", { class: "gold-btn", type: "button", text: d + (d === 1 ? " day" : " days"), onclick: function () {
+              var snap = snapshotState();
+              var until = C.snoozeTask(p, s.task, d);
+              var ok = commit(snap);
+              closeSheet(entry, false);
+              if (ok) toast("Snoozed until " + fmtDate(until) + ".", "success");
+              rerender();
+            } });
+          }).concat([h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })])));
+        }, { confirm: true });
       } }));
     }
     row = h("div", { class: "task-row" }, [
@@ -210,7 +264,10 @@
   function addPlantButton(label) { return h("button", { class: "primary-btn", type: "button", text: label || "+ Add Plant", onclick: function () { openPlantForm(null, null); } }); }
   function sampleButton() {
     return h("button", { class: "gold-btn", type: "button", text: "Load sample collection", onclick: function () {
-      state.plants = C.samplePlants().concat(state.plants).slice(0, C.LIMITS.plants); save(); toast("Sample collection loaded. Edit or delete any plant.", "success"); render(true);
+      var snap = snapshotState();
+      state.plants = C.samplePlants().concat(state.plants).slice(0, C.LIMITS.plants);
+      if (commit(snap)) toast("Sample collection loaded. Edit or delete any plant.", "success");
+      render(true);
     } });
   }
 
@@ -294,7 +351,7 @@
     var sort = h("select", { "aria-label": "Sort plants" });
     [["due", "Sort: next due"], ["name", "Sort: name"], ["acquired", "Sort: newest"], ["health", "Sort: needs attention"]].forEach(function (o) { sort.appendChild(h("option", { value: o[0], text: o[1] })); });
     sort.value = state.settings.sort;
-    sort.addEventListener("change", function () { state.settings.sort = sort.value; save(); renderGrid(false); });
+    sort.addEventListener("change", function () { var snap = snapshotState(); state.settings.sort = sort.value; commit(snap); sort.value = state.settings.sort; renderGrid(false); });
     el.appendChild(h("div", { class: "toolbar" }, [search, filter, sort, addPlantButton()]));
     var holder = h("div"); el.appendChild(holder);
     function renderGrid(animateGrid) {
@@ -446,16 +503,19 @@
         body.appendChild(h("h3", { text: "Growth" }));
         if (growth) body.appendChild(h("div", { class: "kv" }, [
           h("div", null, [h("span", { text: "Latest height" }), h("b", { text: formatSize(growth.last.heightCm) })]),
-          h("div", null, [h("span", { text: "Change" }), h("b", { text: (growth.changeCm >= 0 ? "+" : "") + formatSize(Math.abs(growth.changeCm)) + " in " + growth.days + " days" })]),
+          h("div", null, [h("span", { text: "Change" }), h("b", { text: (growth.changeCm > 0 ? "+" : growth.changeCm < 0 ? "-" : "") + formatSize(Math.abs(growth.changeCm)) + " in " + growth.days + " days" })]),
           h("div", null, [h("span", { text: "Measurements" }), h("b", { text: String(growth.count) })])
         ]));
         else body.appendChild(h("p", { class: "meta", text: "No measurements yet. Add a height to track growth over time.", style: "color:var(--muted)" }));
         var heightInput = h("input", { type: "number", min: "0", step: "0.1", placeholder: state.settings.units === "in" ? "Height (in)" : "Height (cm)", "aria-label": "Height" });
         body.appendChild(h("div", { class: "toolbar" }, [heightInput, h("button", { class: "ghost-btn", type: "button", text: "Add measurement", onclick: function () {
           var v = Number(heightInput.value);
-          if (!isFinite(v) || v <= 0) { toast("Enter a height greater than zero.", "error"); shake(heightInput); heightInput.focus(); return; }
+          if (!isFinite(v) || v <= 0 || v > 10000) { toast("Enter a height greater than zero.", "error"); shake(heightInput); heightInput.focus(); return; }
+          var snap = snapshotState();
           p.measures.push({ id: C.uid("m"), date: C.todayStr(), heightCm: state.settings.units === "in" ? v * 2.54 : v });
-          save(); toast("Measurement recorded.", "success"); draw();
+          p.measures = p.measures.slice(-200);
+          if (commit(snap)) toast("Measurement recorded.", "success");
+          draw();
         } })]));
 
         body.appendChild(h("h3", { text: "Growth photos (" + p.photos.length + "/" + C.LIMITS.photosPerPlant + ")" }));
@@ -469,7 +529,15 @@
                 e.target.disabled = true;
                 var figure = e.target.closest ? e.target.closest("figure") : null;
                 if (figure) figure.classList.add("is-leaving");
-                p.photos = p.photos.filter(function (x) { return x.id !== photo.id; }); save(); toast("Photo deleted.", "success");
+                var index = p.photos.indexOf(photo), snap = snapshotState();
+                p.photos = p.photos.filter(function (x) { return x.id !== photo.id; });
+                if (commit(snap)) toast("Photo deleted.", "success", { label: "Undo", fn: function () {
+                  var snap2 = snapshotState();
+                  var plant = plantById(p.id); if (!plant) return;
+                  plant.photos.splice(Math.min(index, plant.photos.length), 0, photo);
+                  if (commit(snap2)) toast("Photo restored.", "success");
+                  render(true);
+                } });
                 var wait = motionDelay(190);
                 if (wait) setTimeout(function () { draw(); render(); }, wait); else { draw(); render(); }
               } })
@@ -489,8 +557,11 @@
         body.appendChild(h("label", { class: "field" }, ["Note", noteText]));
         body.appendChild(h("button", { class: "gold-btn", type: "button", text: "Add note", onclick: function () {
           if (!noteText.value.trim()) { toast("Write a note first.", "error"); shake(noteText); noteText.focus(); return; }
+          var snap = snapshotState();
           p.notes.unshift({ id: C.uid("note"), date: C.todayStr(), kind: noteKind.value, text: noteText.value.trim() });
-          save(); toast("Note added.", "success"); draw();
+          p.notes = p.notes.slice(0, C.LIMITS.notesPerPlant);
+          if (commit(snap)) toast("Note added.", "success");
+          draw();
         } }));
         var timeline = h("div", { class: "timeline", style: "margin-top:14px" });
         p.notes.slice(0, 30).forEach(function (n) {
@@ -510,8 +581,18 @@
           h("button", { class: "primary-btn", type: "button", text: "Edit plant", onclick: function () { closeSheet(entry, false); setTimeout(function () { openPlantForm(p, null); }, 60); } }),
           h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } }),
           h("button", { class: "danger-btn", type: "button", text: "Delete plant", onclick: function () {
-            confirmSheet("Delete " + p.name + "?", "The plant, its schedules, notes and photos will be removed from this device. Export a backup first if you may need them.", "Delete plant", function () {
-              state.plants = state.plants.filter(function (x) { return x.id !== p.id; }); save(); closeSheet(entry, false); toast(p.name + " deleted.", "success"); render(true);
+            confirmSheet("Delete " + p.name + "?", "The plant, its schedules, notes and photos will be removed from this device. You can undo right after deleting, or export a backup first.", "Delete plant", function () {
+              var index = state.plants.indexOf(p), snap = snapshotState(), removed = p;
+              state.plants = state.plants.filter(function (x) { return x.id !== p.id; });
+              var ok = commit(snap);
+              closeSheet(entry, false);
+              if (ok) toast(removed.name + " deleted.", "success", { label: "Undo", fn: function () {
+                var snap2 = snapshotState();
+                if (!plantById(removed.id)) state.plants.splice(Math.min(index, state.plants.length), 0, removed);
+                if (commit(snap2)) toast(removed.name + " restored.", "success");
+                render(true);
+              } });
+              render(true);
             });
           } })
         ]));
@@ -531,16 +612,32 @@
     var img = new Image();
     img.onload = function () {
       try {
-        var scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
-        var canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        var quality = 0.82, data = canvas.toDataURL("image/jpeg", quality);
-        while (data.length > C.LIMITS.photoBytes && quality > 0.35) { quality -= 0.12; data = canvas.toDataURL("image/jpeg", quality); }
+        /* Bound decode memory: a small file can still expand to a huge bitmap. */
+        if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth > 12000 || img.naturalHeight > 12000 ||
+            img.naturalWidth * img.naturalHeight > 60000000) {
+          toast("That image is too large to process safely. Use a smaller photo.", "error"); return;
+        }
+        var data = "";
+        var maxSide = 900;
+        for (var attempt = 0; attempt < 4 && !C.validPhoto(data); attempt++) {
+          var scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+          var canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          var quality = 0.82; data = canvas.toDataURL("image/jpeg", quality);
+          while (data.length > C.LIMITS.photoBytes && quality > 0.35) { quality -= 0.12; data = canvas.toDataURL("image/jpeg", quality); }
+          maxSide = Math.round(maxSide * 0.7); /* shrink dimensions too, not only quality */
+        }
         if (!C.validPhoto(data)) { toast("That photo could not be stored safely.", "error"); return; }
+        if (C.stateBytes(state) + data.length > 4500000) {
+          toast("Local storage is nearly full. Export a backup and remove old photos before adding more.", "error",
+            { label: "Export backup", fn: exportBackup });
+          return;
+        }
+        var snap = snapshotState();
         p.photos.unshift({ id: C.uid("photo"), date: C.todayStr(), caption: "", data: data });
-        if (save()) toast("Growth photo added.", "success"); else p.photos.shift();
+        if (commit(snap)) toast("Growth photo added.", "success");
         done();
       } finally { URL.revokeObjectURL(url); setBusy(btn, false); }
     };
@@ -611,6 +708,16 @@
       body.appendChild(h("div", { class: "sheet-actions" }, [
         h("button", { class: "primary-btn", type: "button", text: existing ? "Save changes" : "Add plant", onclick: function () {
           if (!name.value.trim()) { showStatus(error, "Give the plant a name.", "error"); shake(name); name.focus(); return; }
+          var today = C.todayStr(), invalid = null;
+          if (acquired.value && (!C.isDateStr(acquired.value) || acquired.value > today)) invalid = ["Acquired date cannot be in the future.", acquired];
+          if (!invalid && pot.value !== "" && (!isFinite(Number(pot.value)) || Number(pot.value) < 0 || Number(pot.value) > 500)) invalid = ["Pot diameter must be between 0 and 500 cm.", pot];
+          C.TASKS.forEach(function (t) {
+            if (invalid) return;
+            var iv = Number(intervalInputs[t].value);
+            if (!Number.isInteger(iv) || iv < 1 || iv > 3650) invalid = [C.TASK_LABEL[t] + " interval must be a whole number of days from 1 to 3650.", intervalInputs[t]];
+            else if (lastInputs[t].value && (!C.isDateStr(lastInputs[t].value) || lastInputs[t].value > today)) invalid = [C.TASK_LABEL[t] + " last-done date cannot be in the future.", lastInputs[t]];
+          });
+          if (invalid) { showStatus(error, invalid[0], "error"); shake(invalid[1]); invalid[1].focus(); return; }
           var schedules = {};
           C.TASKS.forEach(function (t) {
             schedules[t] = { enabled: enabledInputs[t].checked, intervalDays: Number(intervalInputs[t].value), lastDone: lastInputs[t].value, snoozedUntil: existing ? base.schedules[t].snoozedUntil : "" };
@@ -621,12 +728,11 @@
             potCm: Number(pot.value), acquired: acquired.value, health: health.value, notesText: notes.value,
             schedules: schedules, photos: base.photos, notes: base.notes, log: base.log, measures: base.measures, createdAt: base.createdAt
           });
+          if (!existing && state.plants.length >= C.LIMITS.plants) { showStatus(error, "Collection limit reached (" + C.LIMITS.plants + " plants).", "error"); shake(error); return; }
+          var snap = snapshotState();
           if (existing) state.plants = state.plants.map(function (p) { return p.id === clean.id ? clean : p; });
-          else {
-            if (state.plants.length >= C.LIMITS.plants) { showStatus(error, "Collection limit reached (" + C.LIMITS.plants + " plants).", "error"); shake(error); return; }
-            state.plants.unshift(clean);
-          }
-          if (!save()) return;
+          else state.plants.unshift(clean);
+          if (!commit(snap)) { showStatus(error, "Storage is full, so the plant was not saved. Export a backup and remove old photos.", "error"); return; }
           initial = snapshot();
           closeSheet(entry, false);
           toast(existing ? "Plant saved." : clean.name + " added to your collection.", "success");
@@ -658,11 +764,13 @@
       body.appendChild(h("label", { class: "field" }, ["Measurement units", units]));
       body.appendChild(h("div", { class: "sheet-actions" }, [
         h("button", { class: "primary-btn", type: "button", text: "Save settings", onclick: function () {
+          var snap = snapshotState();
           state.settings.reminders = rem.checked;
-          state.settings.reminderHour = C.clamp(hour.value, 0, 23);
+          state.settings.reminderHour = Math.round(C.clamp(hour.value, 0, 23));
           state.settings.units = units.value;
-          save(); closeSheet(entry, false); toast("Settings saved.", "success"); render(true);
-          if (rem.checked) requestNotificationPermission();
+          if (!commit(snap)) return;
+          closeSheet(entry, false); toast("Settings saved.", "success"); render(true);
+          if (rem.checked) { reminderAttemptDay = ""; requestNotificationPermission(); checkReminders(); }
         } }),
         h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })
       ]));
@@ -672,26 +780,76 @@
     if (window.PlantForgeNative && window.PlantForgeNative.notify) return;
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
   }
+  var reminderAttemptDay = "";
   function checkReminders() {
     if (!state.settings.reminders) return;
     var now = new Date();
-    if (now.getHours() !== state.settings.reminderHour) return;
+    /* Catch up later the same day if the app was closed at the reminder hour. */
+    if (now.getHours() < state.settings.reminderHour) return;
+    var today = C.todayStr();
+    if (reminderAttemptDay === today) return;
     var due = C.dueList(state.plants);
     if (!due.length) return;
-    var key = "plantforge.reminded." + C.todayStr();
-    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch (e) {}
+    var key = "plantforge.reminded." + today;
+    try {
+      if (localStorage.getItem(key)) { reminderAttemptDay = today; return; }
+      /* Prune stale day keys so they cannot accumulate for years. */
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf("plantforge.reminded.") === 0 && k !== key) localStorage.removeItem(k);
+      }
+    } catch (e) { /* storage unavailable: fall through to in-memory guard */ }
     var title = "PlantForge: " + due.length + " care task(s) due";
     var text = due.slice(0, 3).map(function (d) { return d.plant.name + " (" + C.TASK_LABEL[d.status.task] + ")"; }).join(", ");
-    if (window.PlantForgeNative && window.PlantForgeNative.notify) window.PlantForgeNative.notify(title, text);
-    else if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body: text, icon: "icon-192.png" });
+    var dispatched = false;
+    if (window.PlantForgeNative && window.PlantForgeNative.notify) { window.PlantForgeNative.notify(title, text); dispatched = true; }
+    else if ("Notification" in window && Notification.permission === "granted") { new Notification(title, { body: text, icon: "icon-192.png" }); dispatched = true; }
+    reminderAttemptDay = today; /* one attempt per day in this session either way */
+    if (dispatched) { try { localStorage.setItem(key, "1"); } catch (e) { /* in-memory guard still applies */ } }
   }
   function openBackup() {
     openSheet("Backup and restore", "Backups include plants, schedules, notes, measurements and photos.", function (body, entry) {
-      body.appendChild(h("div", { class: "notice", text: "Keep backups somewhere safe. Anyone with the backup file can read your collection. Import validates the file before anything changes." }));
+      body.appendChild(h("div", { class: "notice", text: "Keep backups somewhere safe. Anyone with the backup file can read your collection. Import shows a preview first, saves an automatic backup of your current collection, and can be undone." }));
       var file = h("input", { type: "file", accept: "application/json,.json", class: "sr-only", "aria-label": "Choose a backup file" });
       var status = h("p", { role: "status" });
+      var previewHolder = h("div");
+      function hasPreImport() { try { return !!localStorage.getItem(PRE_IMPORT_KEY); } catch (e) { return false; } }
+      function undoImport() {
+        var raw = null;
+        try { raw = localStorage.getItem(PRE_IMPORT_KEY); } catch (e) { /* ignore */ }
+        if (!raw) { toast("No pre-import backup is available to undo to.", "error"); return; }
+        var snap = snapshotState();
+        try { state = C.sanitizeState(JSON.parse(raw)); } catch (e) { toast("The pre-import backup could not be read.", "error"); return; }
+        if (!commit(snap)) return;
+        try { localStorage.removeItem(PRE_IMPORT_KEY); } catch (e) { /* ignore */ }
+        toast("Import undone. Your previous collection is back.", "success");
+        closeSheet(entry, false); render(true);
+      }
+      function applyImport(imported, mode) {
+        /* Automatic backup first; if it cannot be stored and there is data to
+           lose, stop rather than overwrite without a way back. */
+        try { localStorage.setItem(PRE_IMPORT_KEY, snapshotState()); }
+        catch (e) {
+          if (state.plants.length) {
+            showStatus(status, "An automatic backup could not be stored (storage full), so nothing was changed. Export a backup first, then import again.", "error");
+            shake(status); return;
+          }
+        }
+        var snap = snapshotState(), result = null;
+        if (mode === "merge") { result = C.mergeImport(state, imported); state = result.state; }
+        else state = C.sanitizeState({ plants: imported.plants, settings: imported.settings, entitlement: state.entitlement });
+        if (!commit(snap)) {
+          showStatus(status, "Storage is full, so the import was rolled back. Your collection is unchanged.", "error");
+          shake(status); return;
+        }
+        toast(mode === "merge"
+          ? "Merged: " + result.added + " added, " + result.updated + " updated" + (result.dropped ? ", " + result.dropped + " skipped (collection full)" : "") + "."
+          : "Collection restored from backup.", "success", { label: "Undo import", fn: undoImport });
+        closeSheet(entry, false); render(true);
+      }
       file.addEventListener("change", function () {
         var f = file.files[0]; if (!f) return;
+        previewHolder.textContent = "";
         if (f.size > C.LIMITS.importBytes) { showStatus(status, "That file is larger than 6 MB and was rejected.", "error"); shake(status); return; }
         status.className = "status-busy"; status.setAttribute("aria-busy", "true");
         status.textContent = "Reading and validating backup";
@@ -700,41 +858,41 @@
           var imported;
           try { imported = C.parseImport(text); }
           catch (e) { showStatus(status, e.message, "error"); shake(status); return; }
-          showStatus(status, "Valid backup with " + imported.plants.length + " plant(s). Choose how to restore it.", "success");
-          var actions = h("div", { class: "sheet-actions" }, [
-            h("button", { class: "gold-btn", type: "button", text: "Merge with my collection", onclick: function () {
-              var result = C.mergeImport(state, imported); state = result.state; save();
-              toast("Merged: " + result.added + " added, " + result.updated + " updated.", "success");
-              closeSheet(entry, false); render(true);
-            } }),
+          var pv = C.previewImport(state, imported);
+          showStatus(status, "Valid backup. Review the preview before restoring.", "success");
+          var lines = [
+            "Backup contains " + pv.total + " plant(s), " + pv.photos + " photo(s) and " + pv.notes + " note(s)" +
+              (pv.exportedAt ? ", exported " + pv.exportedAt.slice(0, 10) : "") + ".",
+            "Merge would add " + pv.added + " new plant(s) and update " + pv.updated + " existing plant(s)" +
+              (pv.overwriteNames.length ? " (" + pv.overwriteNames.join(", ") + (pv.updated > pv.overwriteNames.length ? ", and more" : "") + ")" : "") + ".",
+            "Replace would remove your current " + state.plants.length + " plant(s) and use the backup settings instead.",
+            "Either way, an automatic backup of your current collection is saved first and the import can be undone."
+          ];
+          if (pv.droppedInFile) lines.push("Warning: " + pv.droppedInFile + " plant(s) in the file were invalid or over the limit and will be skipped.");
+          if (pv.droppedOnMerge) lines.push("Warning: merging would skip " + pv.droppedOnMerge + " new plant(s) because the collection limit is " + C.LIMITS.plants + ".");
+          if (C.stateBytes(imported) > 4500000) lines.push("Warning: this backup is very large and may exceed local storage. If it cannot be saved, the import is rolled back and your collection stays unchanged.");
+          previewHolder.appendChild(h("div", { class: "notice" }, lines.map(function (l) { return h("p", { text: l, style: "margin:4px 0" }); })));
+          previewHolder.appendChild(h("div", { class: "sheet-actions" }, [
+            h("button", { class: "gold-btn", type: "button", text: "Merge with my collection", onclick: function () { applyImport(imported, "merge"); } }),
             h("button", { class: "danger-btn", type: "button", text: "Replace my collection", onclick: function () {
-              confirmSheet("Replace your collection?", "Your current " + state.plants.length + " plant(s) will be replaced by the backup.", "Replace collection", function () {
-                state = C.sanitizeState({ plants: imported.plants, settings: imported.settings, entitlement: state.entitlement });
-                save(); toast("Collection restored from backup.", "success"); closeSheet(entry, false); render(true);
-              });
-            } })
-          ]);
-          body.appendChild(actions);
+              confirmSheet("Replace your collection?", "Your current " + state.plants.length + " plant(s) will be replaced by the " + pv.total + " plant(s) in the backup. An automatic backup is saved first, so you can undo.", "Replace collection", function () { applyImport(imported, "replace"); });
+            } }),
+            h("button", { class: "ghost-btn", type: "button", text: "Cancel import", onclick: function () { previewHolder.textContent = ""; showStatus(status, "Import cancelled. Nothing changed.", ""); file.value = ""; } })
+          ]));
         }).catch(function () {
           status.removeAttribute("aria-busy");
           showStatus(status, "That file could not be read.", "error"); shake(status);
         });
       });
       body.appendChild(h("div", { class: "sheet-actions" }, [
-        h("button", { class: "primary-btn", type: "button", text: "Export backup", onclick: function () {
-          var blob = new Blob([C.makeExport(state)], { type: "application/json" });
-          var a = document.createElement("a");
-          a.href = URL.createObjectURL(blob);
-          a.download = "plantforge-backup-" + C.todayStr() + ".json";
-          document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-          toast("Backup exported.", "success");
-        } }),
+        h("button", { class: "primary-btn", type: "button", text: "Export backup", onclick: exportBackup }),
         h("button", { class: "gold-btn", type: "button", text: "Import backup", onclick: function () { file.click(); } }),
         file,
+        hasPreImport() ? h("button", { class: "ghost-btn", type: "button", text: "Undo last import", onclick: undoImport }) : null,
         h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })
       ]));
       body.appendChild(status);
+      body.appendChild(previewHolder);
     });
   }
   function openPro() {
@@ -748,7 +906,9 @@
       body.appendChild(h("div", { class: "sheet-actions" }, [
         h("button", { class: "gold-btn", type: "button", text: "Activate license", onclick: function () {
           if (C.validLicenseKey(key.value)) {
-            state.entitlement = { tier: "pro", licenseKey: key.value.trim().toUpperCase() }; save();
+            var snap = snapshotState();
+            state.entitlement = { tier: "pro", licenseKey: key.value.trim().toUpperCase() };
+            if (!commit(snap)) return;
             showStatus(status, "License accepted. Pro is active on this device.", "success"); toast("PlantForge Pro activated.", "success"); render();
           } else { showStatus(status, "That key format is not valid. Check the key and try again.", "error"); shake(key); key.focus(); }
         } }),
@@ -800,4 +960,5 @@
     navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache is optional */ });
   }
   render(true);
+  if (loadWarning) toast(loadWarning, "error", { label: "Export backup", fn: exportBackup });
 })();

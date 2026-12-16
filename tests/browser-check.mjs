@@ -192,6 +192,76 @@ await send("Emulation.setEmulatedMedia", { features: [] });
 await send("Page.reload");
 await waitFor(`document.body.innerText.includes("Today in the greenhouse")`);
 
+
+// ---- Safety pass: snooze options, quota rollback, import preview/undo, delete undo, long names ----
+await evalJs(`document.querySelector('[data-view="today"]').click()`); await wait(500);
+await evalJs(`[...document.querySelectorAll(".task-row .small-btn")].find(b=>b.textContent==="Snooze").click()`); await wait(450);
+check("snooze offers 1, 3 and 7 days", await evalJs(
+  `["1 day","3 days","7 days"].every(t=>[...document.querySelectorAll(".sheet button")].some(b=>b.textContent===t))`));
+await evalJs(`[...document.querySelectorAll(".sheet button")].find(b=>b.textContent==="7 days").click()`); await wait(600);
+check("snooze 7 days records snoozedUntil", await evalJs(
+  `JSON.parse(localStorage.getItem("plantforge.v1")).plants.some(p=>Object.values(p.schedules).some(x=>x.snoozedUntil))`));
+await evalJs(`(()=>{const s=JSON.parse(localStorage.getItem("plantforge.v1"));
+  s.plants.forEach(pl=>{pl.schedules.water.enabled=true;pl.schedules.water.lastDone="2020-01-01";pl.schedules.water.snoozedUntil="";});
+  localStorage.setItem("plantforge.v1",JSON.stringify(s));})()`);
+await send("Page.reload"); await waitFor(`document.body.innerText.includes("Needs care now")`); await wait(400);
+const logBefore = await evalJs(`JSON.parse(localStorage.getItem("plantforge.v1")).plants.reduce((a,p)=>a+p.log.length,0)`);
+await evalJs(`window.__origSetItem=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){ if(k==="plantforge.v1") throw new DOMException("quota","QuotaExceededError"); return window.__origSetItem.call(this,k,v); };`);
+await evalJs(`document.querySelector(".task-row .small-btn.done").click()`); await wait(700);
+check("quota failure shows not-saved message", await evalJs(
+  `document.getElementById("toast").textContent.includes("was not saved")`));
+await evalJs(`Storage.prototype.setItem=window.__origSetItem;`);
+check("quota failure rolls back in-memory change", await evalJs(
+  `JSON.parse(localStorage.getItem("plantforge.v1")).plants.reduce((a,p)=>a+p.log.length,0)===${logBefore}`));
+await evalJs(`document.querySelector('[data-view="more"]').click()`); await wait(400);
+await evalJs(`[...document.querySelectorAll(".menu-item")].find(b=>b.textContent.includes("Backup")).click()`); await wait(450);
+const plantsBeforeImport = await evalJs(`JSON.parse(localStorage.getItem("plantforge.v1")).plants.length`);
+await evalJs(`(()=>{const backup=JSON.stringify({app:"PlantForge",version:1,exportedAt:"2026-12-01T00:00:00Z",
+  plants:[{id:"import-test-1",name:"Imported Fern",speciesId:"boston-fern",acquired:"2026-12-01"}]});
+  const input=document.querySelector('.sheet input[type=file]');
+  const dt=new DataTransfer(); dt.items.add(new File([backup],"backup.json",{type:"application/json"}));
+  input.files=dt.files; input.dispatchEvent(new Event("change",{bubbles:true}));})()`);
+await wait(700);
+check("import preview shows merge impact before changing anything", await evalJs(
+  `document.body.innerText.includes("Merge would add 1 new plant") && document.body.innerText.includes("automatic backup")`));
+check("preview alone does not change collection", await evalJs(
+  `JSON.parse(localStorage.getItem("plantforge.v1")).plants.length===${plantsBeforeImport}`));
+await evalJs(`[...document.querySelectorAll(".sheet button")].find(b=>b.textContent==="Merge with my collection").click()`); await wait(700);
+check("merge adds imported plant and offers undo", await evalJs(
+  `JSON.parse(localStorage.getItem("plantforge.v1")).plants.some(p=>p.id==="import-test-1") &&
+   document.getElementById("toast").textContent.includes("Undo import")`));
+await evalJs(`document.querySelector("#toast .toast-action").click()`); await wait(700);
+check("undo import restores previous collection", await evalJs(
+  `!JSON.parse(localStorage.getItem("plantforge.v1")).plants.some(p=>p.id==="import-test-1") &&
+   JSON.parse(localStorage.getItem("plantforge.v1")).plants.length===${plantsBeforeImport}`));
+await evalJs(`(()=>{const s=JSON.parse(localStorage.getItem("plantforge.v1"));
+  s.plants[0].name="A".repeat(80); s.plants[0].location="B".repeat(60);
+  localStorage.setItem("plantforge.v1",JSON.stringify(s));})()`);
+await send("Page.reload"); await waitFor(`document.body.innerText.includes("Today in the greenhouse")`);
+await evalJs(`document.querySelector('[data-view="collection"]').click()`); await wait(500);
+check("long name/location do not overflow mobile", await evalJs(`document.documentElement.scrollWidth <= 391`));
+const countBeforeDelete = await evalJs(`JSON.parse(localStorage.getItem("plantforge.v1")).plants.length`);
+await evalJs(`document.querySelector(".plant-card").click()`); await wait(500);
+await evalJs(`[...document.querySelectorAll(".sheet button")].find(b=>b.textContent==="Delete plant").click()`); await wait(500);
+await evalJs(`[...document.querySelectorAll(".sheet button")].filter(b=>b.textContent==="Delete plant").pop().click()`); await wait(700);
+check("delete removes plant and offers undo", await evalJs(
+  `JSON.parse(localStorage.getItem("plantforge.v1")).plants.length===${countBeforeDelete - 1} &&
+   document.getElementById("toast").textContent.includes("Undo")`));
+await evalJs(`document.querySelector("#toast .toast-action").click()`); await wait(700);
+check("undo restores deleted plant", await evalJs(
+  `JSON.parse(localStorage.getItem("plantforge.v1")).plants.length===${countBeforeDelete}`));
+await evalJs(`localStorage.setItem("plantforge.v1","{corrupt-json")`);
+await send("Page.reload"); await waitFor(`document.body.innerText.includes("Your collection is empty")`);
+check("corrupt storage kept under recovery key with warning", await evalJs(
+  `Object.keys(localStorage).some(k=>k.includes(".corrupt-")) &&
+   document.getElementById("toast").textContent.includes("could not be read")`));
+await evalJs(`Object.keys(localStorage).filter(k=>k.includes(".corrupt-")).forEach(k=>localStorage.removeItem(k))`);
+await evalJs(`localStorage.removeItem("plantforge.v1")`);
+await send("Page.reload");
+await waitFor(`document.body.innerText.includes("Your collection is empty")`);
+await evalJs(`[...document.querySelectorAll("button")].find(b=>b.textContent.includes("Load sample")).click()`); await wait(500);
+
 // Hostile stored data must not execute
 await evalJs(`(()=>{const s=JSON.parse(localStorage.getItem("plantforge.v1"));s.plants[0].name="<img src=x onerror=window.__xss=1>";localStorage.setItem("plantforge.v1",JSON.stringify(s));})()`);
 await send("Page.reload");

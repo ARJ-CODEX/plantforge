@@ -33,6 +33,7 @@
       "../core.js",
       "../guide.js",
       "../app.js",
+      "../sw.js",
       "../manifest.webmanifest",
       "../icon.svg",
       "../icon-192.png",

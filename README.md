@@ -21,7 +21,8 @@ statistics and validated backup/restore. Everything works offline and stays on t
 - **Reminders** — local, on-device due-care notifications at a chosen hour. No account, no server.
 - **Statistics** — totals, due/overdue counts, care completed in 30 days, breakdowns by health,
   light and location.
-- **Backup/restore** — export and import a validated JSON backup; merge or replace on restore.
+- **Backup/restore** — export and import a validated JSON backup with a preview of additions,
+  updates and replacements, an automatic pre-import backup, undo, and merge or replace on restore.
 - **Polished motion** — every tap, menu, panel, list, loading, success and error state is
   animated with compositor-friendly transform/opacity only, stays smooth under CPU
   throttling, and fully respects the reduced-motion setting.
@@ -37,7 +38,8 @@ statistics and validated backup/restore. Everything works offline and stays on t
 - **Windows:** run the NSIS installer or the portable executable produced by the Windows workflow
   (`.github/workflows/windows.yml`), or build locally from `desktop/` (`npm install`, `npm run dist`).
 
-Release builds are unsigned until the owner configures signing secrets; Android may warn about
+PlantForge is proprietary software by A.R.J (see LICENSE); it is not published under a
+free-software license. Release builds are unsigned until the owner configures signing secrets; Android may warn about
 installing an unsigned/debug APK and Windows SmartScreen may warn about an unsigned installer.
 
 ## Privacy and data safety

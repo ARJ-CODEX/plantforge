@@ -55,3 +55,28 @@ Decisions, bugs and reusable lessons. Copyright (c) A.R.J.
 - Keep competitor-paywalled basics free where feasible, and state technical limits in the guide
   and README instead of implying cloud features that do not exist.
 - Proof icons early; mask cropping problems are cheapest to fix before screenshots exist.
+
+## Safety/stress pass (second-opinion hypotheses verified against code)
+
+- Verified real: `Date.parse` rolls impossible dates (2026-02-31) into the next month, so
+  calendar validation must be explicit; `__proto__`/`constructor` ids and locations silently
+  vanished through plain-object maps (use null-prototype maps); a fractional reminder hour
+  could never fire; growth change lost its minus sign; health sort ranked recovering above
+  struggling; next-7-days included today while the Today list excluded it; the guide promised
+  1/3/7-day snooze but the UI offered only 3 days; `sw.js` was missing from Android staging and
+  Windows packaging lists; one missing cached asset would fail the whole service-worker install
+  (`cache.addAll` is all-or-nothing); corrupted local storage was silently replaced by an empty
+  collection; quota failures left in-memory state diverged from disk for most actions.
+- Fixes pattern: snapshot-and-rollback commit for every mutation, import preview plus automatic
+  pre-import backup plus undo, delete undo via action toast, reminder catch-up with the day key
+  written only after dispatch, per-asset service-worker caching with network-first pages.
+- Stress numbers (shared VM, wall time inflated vs CPU): 500 maxed plants (12 photos, 200 notes,
+  1000 log entries each; 55.6 MB state, far beyond local-storage quota) sanitize in ~6-8 s;
+  statistics+due+filter+sort over that collection ~0.4-0.6 s per pass after replacing per-entry
+  date math with a lexicographic 30-day window; a 4.1 MB hostile import (3000 plants, hostile
+  ids/dates/photos) sanitizes to 334 plants in ~0.1-0.4 s; 10,000 care actions plus 365 daily
+  due scans over 100 heavy plants ~3.5-6 s. A 50-heavy-plant export is 10 MB, over the 6 MB
+  import cap, so export and import now warn about size instead of failing silently.
+- Rejected after checking: binary icons were all present and correctly sized/transparent;
+  the in-app guide already rendered structured headings, not raw markdown (now body-synced by
+  test); README/license/versions were consistent and no free-license or F-Droid claim existed.
