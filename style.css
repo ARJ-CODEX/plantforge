@@ -266,3 +266,20 @@ h1,h2,h3,p,.meta,.when,.timeline .entry,.guide-body,.notice,.empty{overflow-wrap
 .toolbar select{flex:1 1 150px}
 .toolbar input[type=search]{min-width:min(180px,100%)}
 select{max-width:100%}
+
+/* Overflow hardening: narrow screens, large fonts, long unbroken words. */
+.canopy-nav{width:min(560px,calc(100vw - 16px))}
+.nav-btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px;overflow-wrap:anywhere}
+.photo-grid{grid-template-columns:repeat(auto-fill,minmax(min(130px,100%),1fr))}
+.bar-row{grid-template-columns:minmax(0,130px) minmax(0,1fr) 44px}
+.stat-pill{min-width:min(110px,100%)}
+.card,.plant-head>div,.task-row>div,.menu-item>div,.sheet-head>div,.brand,.top-actions{min-width:0}
+button{max-width:100%;overflow-wrap:anywhere}
+input,select,textarea{max-width:100%;min-width:0}
+.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:640px){.form-grid{grid-template-columns:minmax(0,1fr)}}
+.topbar{flex-wrap:wrap}
+.hero h1,.hero p,.plant-head h3,.meta{overflow-wrap:anywhere}
+@media(max-width:560px){.nav-btn{font-size:.8rem;padding-left:4px;padding-right:4px}}
+strong,h1,h2,h3{overflow-wrap:anywhere}
+html,body{overflow-x:clip}

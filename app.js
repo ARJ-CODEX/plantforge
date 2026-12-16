@@ -6,6 +6,8 @@
   var STORE_KEY = "plantforge.v1";
   var PRE_IMPORT_KEY = "plantforge.v1.pre-import";
   var loadWarning = "";
+  var corruptRaw = null;
+  var corruptPreserved = true;
   var state = load();
   var view = "today";
   var ui = { query: "", filter: "all", speciesQuery: "" };
@@ -60,13 +62,23 @@
     try { return C.sanitizeState(JSON.parse(raw)); }
     catch (e) {
       /* Never silently discard unreadable data: keep the original bytes under
-         a recovery key so a later save cannot destroy the only copy. */
-      try { localStorage.setItem(STORE_KEY + ".corrupt-" + C.todayStr(), raw); } catch (e2) { /* best effort */ }
-      loadWarning = "Saved data could not be read. The original was kept for recovery; export a backup after checking your collection.";
+         a recovery key so a later save cannot destroy the only copy. If the
+         copy cannot be stored, save() refuses to overwrite the only copy
+         until the user downloads it or dismisses the warning. */
+      corruptRaw = raw;
+      try { localStorage.setItem(STORE_KEY + ".corrupt-" + C.todayStr(), raw); corruptPreserved = true; }
+      catch (e2) { corruptPreserved = false; }
+      loadWarning = corruptPreserved
+        ? "Saved data could not be read. The original was kept for recovery; export a backup after checking your collection."
+        : "Saved data could not be read, and a recovery copy could not be stored (storage full). Saving is paused so the damaged original is not overwritten. Download the damaged original, then dismiss this warning to resume saving.";
       return C.sanitizeState(null);
     }
   }
   function save() {
+    if (corruptRaw && !corruptPreserved) {
+      toast("Saving is paused so the damaged original data is not overwritten. Download it or dismiss the warning first.", "error");
+      return false;
+    }
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
     catch (e) {
       toast("Storage is full, so that change was not saved. Export a backup and remove old photos.", "error",
@@ -264,9 +276,14 @@
   function addPlantButton(label) { return h("button", { class: "primary-btn", type: "button", text: label || "+ Add Plant", onclick: function () { openPlantForm(null, null); } }); }
   function sampleButton() {
     return h("button", { class: "gold-btn", type: "button", text: "Load sample collection", onclick: function () {
+      var room = Math.max(0, C.LIMITS.plants - state.plants.length);
+      if (!room) { toast("Collection limit reached (" + C.LIMITS.plants + " plants), so samples were not added. Your plants are unchanged.", "error"); return; }
       var snap = snapshotState();
-      state.plants = C.samplePlants().concat(state.plants).slice(0, C.LIMITS.plants);
-      if (commit(snap)) toast("Sample collection loaded. Edit or delete any plant.", "success");
+      var samples = C.samplePlants().slice(0, room);
+      state.plants = samples.concat(state.plants);
+      if (commit(snap)) toast(samples.length < 6
+        ? "Added " + samples.length + " sample plant(s); the collection limit left no room for the rest. Your plants are unchanged."
+        : "Sample collection loaded. Edit or delete any plant.", "success");
       render(true);
     } });
   }
@@ -290,6 +307,32 @@
     var chip = document.getElementById("btn-reminder-state");
     chip.textContent = stats.dueNow ? stats.dueNow + " care due" : "All caught up";
     ({ today: renderToday, collection: renderCollection, species: renderSpecies, stats: renderStats, more: renderMore })[view](!!animate, stats);
+    /* Banner after the view render, which rebuilds the section. */
+    var oldBanner = document.getElementById("corrupt-banner");
+    if (oldBanner) oldBanner.remove();
+    if (loadWarning) {
+      var banner = h("div", { id: "corrupt-banner", class: "notice", role: "alert" }, [
+        h("strong", { text: "Data safety warning. " }),
+        h("span", { text: loadWarning }),
+        h("div", { class: "sheet-actions" }, [
+          corruptRaw ? h("button", { class: "gold-btn", type: "button", text: "Download damaged original", onclick: function () {
+            var blob = new Blob([corruptRaw], { type: "application/json" });
+            var a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "plantforge-damaged-" + C.todayStr() + ".json";
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+            corruptPreserved = true;
+          } }) : null,
+          h("button", { class: "ghost-btn", type: "button", text: "Export backup", onclick: exportBackup }),
+          h("button", { class: "ghost-btn", type: "button", text: "Dismiss", onclick: function () {
+            loadWarning = ""; corruptRaw = null; corruptPreserved = true; render(true);
+          } })
+        ])
+      ]);
+      var activeSection = document.getElementById("view-" + view);
+      activeSection.insertBefore(banner, activeSection.firstChild);
+    }
   }
   function hero(title, text, stats) {
     var pills = (stats || []).map(function (s) {
@@ -778,7 +821,9 @@
   }
   function requestNotificationPermission() {
     if (window.PlantForgeNative && window.PlantForgeNative.notify) return;
-    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+    if ("Notification" in window && Notification.permission === "default") {
+      try { var req = Notification.requestPermission(); if (req && req.catch) req.catch(function () {}); } catch (e) { /* optional */ }
+    }
   }
   var reminderAttemptDay = "";
   function checkReminders() {
@@ -793,7 +838,9 @@
     var key = "plantforge.reminded." + today;
     try {
       if (localStorage.getItem(key)) { reminderAttemptDay = today; return; }
-      /* Prune stale day keys so they cannot accumulate for years. */
+      /* Claim the day before dispatching, so two tabs cannot both notify.
+         Prune stale day keys so they cannot accumulate for years. */
+      localStorage.setItem(key, "1");
       for (var i = localStorage.length - 1; i >= 0; i--) {
         var k = localStorage.key(i);
         if (k && k.indexOf("plantforge.reminded.") === 0 && k !== key) localStorage.removeItem(k);
@@ -801,11 +848,16 @@
     } catch (e) { /* storage unavailable: fall through to in-memory guard */ }
     var title = "PlantForge: " + due.length + " care task(s) due";
     var text = due.slice(0, 3).map(function (d) { return d.plant.name + " (" + C.TASK_LABEL[d.status.task] + ")"; }).join(", ");
-    var dispatched = false;
-    if (window.PlantForgeNative && window.PlantForgeNative.notify) { window.PlantForgeNative.notify(title, text); dispatched = true; }
-    else if ("Notification" in window && Notification.permission === "granted") { new Notification(title, { body: text, icon: "icon-192.png" }); dispatched = true; }
     reminderAttemptDay = today; /* one attempt per day in this session either way */
-    if (dispatched) { try { localStorage.setItem(key, "1"); } catch (e) { /* in-memory guard still applies */ } }
+    try {
+      if (window.PlantForgeNative && window.PlantForgeNative.notify) window.PlantForgeNative.notify(title, text);
+      else if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body: text, icon: "icon-192.png" });
+      else toast(title + ": " + text, "success");
+    } catch (e) {
+      /* Some platforms reject the Notification constructor; the in-app
+         message is the reliable fallback and must never break startup. */
+      toast(title + ": " + text, "success");
+    }
   }
   function openBackup() {
     openSheet("Backup and restore", "Backups include plants, schedules, notes, measurements and photos.", function (body, entry) {
@@ -828,6 +880,8 @@
       function applyImport(imported, mode) {
         /* Automatic backup first; if it cannot be stored and there is data to
            lose, stop rather than overwrite without a way back. */
+        var previousSnapshot = null;
+        try { previousSnapshot = localStorage.getItem(PRE_IMPORT_KEY); } catch (e) { /* ignore */ }
         try { localStorage.setItem(PRE_IMPORT_KEY, snapshotState()); }
         catch (e) {
           if (state.plants.length) {
@@ -839,6 +893,10 @@
         if (mode === "merge") { result = C.mergeImport(state, imported); state = result.state; }
         else state = C.sanitizeState({ plants: imported.plants, settings: imported.settings, entitlement: state.entitlement });
         if (!commit(snap)) {
+          try {
+            if (previousSnapshot) localStorage.setItem(PRE_IMPORT_KEY, previousSnapshot);
+            else localStorage.removeItem(PRE_IMPORT_KEY);
+          } catch (e) { /* keep the snapshot that exists */ }
           showStatus(status, "Storage is full, so the import was rolled back. Your collection is unchanged.", "error");
           shake(status); return;
         }
@@ -945,7 +1003,21 @@
   document.getElementById("btn-add-top").addEventListener("click", function () { openPlantForm(null, null); });
   document.getElementById("btn-reminder-state").addEventListener("click", function () { view = "today"; if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" }); render(true); });
   reminderTimer = setInterval(checkReminders, 60000);
-  checkReminders();
+  /* Multi-tab: adopt another tab's save instead of overwriting it with this
+     tab's stale state on the next change. Open forms keep their fields and
+     save by plant id into the adopted state. */
+  window.addEventListener("storage", function (e) {
+    if (e.key && e.key.indexOf("plantforge.reminded.") === 0 && e.newValue) {
+      reminderAttemptDay = C.todayStr();
+      return;
+    }
+    if (e.key !== STORE_KEY || !e.newValue) return;
+    try { state = C.sanitizeState(JSON.parse(e.newValue)); }
+    catch (err) { toast("Data changed in another tab but could not be read. This tab kept its current data.", "error"); return; }
+    toast("Data updated from another tab.", "success");
+    render(true);
+    checkReminders();
+  });
   function cleanup() {
     if (reminderTimer) { clearInterval(reminderTimer); reminderTimer = null; }
     if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
@@ -960,5 +1032,6 @@
     navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache is optional */ });
   }
   render(true);
+  checkReminders();
   if (loadWarning) toast(loadWarning, "error", { label: "Export backup", fn: exportBackup });
 })();

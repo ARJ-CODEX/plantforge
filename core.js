@@ -93,22 +93,25 @@
     var defaults = defaultSchedules(species, acquired);
     var schedules = {};
     TASKS.forEach(function (t) { schedules[t] = sanitizeSchedule(raw.schedules && raw.schedules[t], defaults[t]); });
+    /* Filter-then-cap: invalid rows must not consume a collection budget
+       and push valid photos/notes/log entries out of a restore. */
     var photos = [];
-    if (Array.isArray(raw.photos)) raw.photos.slice(0, LIMITS.photosPerPlant).forEach(function (p) {
-      if (p && typeof p === "object" && validPhoto(p.data)) photos.push({ id: str(p.id, 60) || uid("photo"), date: isDateStr(p.date) ? p.date : todayStr(), caption: str(p.caption, 140), data: p.data });
+    if (Array.isArray(raw.photos)) raw.photos.forEach(function (p) {
+      if (photos.length < LIMITS.photosPerPlant && p && typeof p === "object" && validPhoto(p.data)) photos.push({ id: str(p.id, 60) || uid("photo"), date: isDateStr(p.date) ? p.date : todayStr(), caption: str(p.caption, 140), data: p.data });
     });
     var notes = [];
-    if (Array.isArray(raw.notes)) raw.notes.slice(0, LIMITS.notesPerPlant).forEach(function (n) {
-      if (n && typeof n === "object" && str(n.text, LIMITS.text).trim()) notes.push({ id: str(n.id, 60) || uid("note"), date: isDateStr(n.date) ? n.date : todayStr(), kind: ["health", "growth", "general"].indexOf(n.kind) >= 0 ? n.kind : "general", text: str(n.text, LIMITS.text) });
+    if (Array.isArray(raw.notes)) raw.notes.forEach(function (n) {
+      if (notes.length < LIMITS.notesPerPlant && n && typeof n === "object" && str(n.text, LIMITS.text).trim()) notes.push({ id: str(n.id, 60) || uid("note"), date: isDateStr(n.date) ? n.date : todayStr(), kind: ["health", "growth", "general"].indexOf(n.kind) >= 0 ? n.kind : "general", text: str(n.text, LIMITS.text) });
     });
     var log = [];
-    if (Array.isArray(raw.log)) raw.log.slice(0, LIMITS.logPerPlant).forEach(function (e) {
-      if (e && typeof e === "object" && TASKS.indexOf(e.task) >= 0 && isDateStr(e.date)) log.push({ id: str(e.id, 60) || uid("log"), task: e.task, date: e.date, note: str(e.note, 300) });
+    if (Array.isArray(raw.log)) raw.log.forEach(function (e) {
+      if (log.length < LIMITS.logPerPlant && e && typeof e === "object" && TASKS.indexOf(e.task) >= 0 && isDateStr(e.date)) log.push({ id: str(e.id, 60) || uid("log"), task: e.task, date: e.date, note: str(e.note, 300) });
     });
     var measures = [];
-    if (Array.isArray(raw.measures)) raw.measures.slice(-200).forEach(function (m) {
+    if (Array.isArray(raw.measures)) raw.measures.forEach(function (m) {
       if (m && typeof m === "object" && isDateStr(m.date) && isFinite(Number(m.heightCm)) && Number(m.heightCm) > 0) measures.push({ id: str(m.id, 60) || uid("m"), date: m.date, heightCm: clamp(m.heightCm, 0, 10000) });
     });
+    measures = measures.slice(-200);
     return {
       id: str(raw.id, 60) || uid("plant"),
       name: str(raw.name, LIMITS.name).trim() || "Unnamed plant",
@@ -127,7 +130,8 @@
   function sanitizeState(raw) {
     var s = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     var seen = Object.create(null), plants = [];
-    if (Array.isArray(s.plants)) s.plants.slice(0, LIMITS.plants).forEach(function (p) {
+    if (Array.isArray(s.plants)) s.plants.forEach(function (p) {
+      if (plants.length >= LIMITS.plants) return;
       var clean = sanitizePlant(p);
       if (clean && !seen[clean.id]) { seen[clean.id] = 1; plants.push(clean); }
     });
@@ -261,7 +265,7 @@
     return JSON.stringify({ app: "PlantForge", version: VERSION, exportedAt: (now || new Date()).toISOString(), plants: state.plants, settings: state.settings }, null, 2);
   }
   function parseImport(text) {
-    if (typeof text !== "string" || text.length > LIMITS.importBytes) throw new Error("Backup file is missing or larger than 6 MB.");
+    if (typeof text !== "string" || (typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text).length : text.length) > LIMITS.importBytes) throw new Error("Backup file is missing or larger than 6 MB.");
     var raw;
     try { raw = JSON.parse(text); } catch (e) { throw new Error("Backup file is not valid JSON."); }
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Array.isArray(raw.plants)) throw new Error("Backup file does not contain a PlantForge plant list.");
@@ -302,7 +306,12 @@
       droppedInFile: imported.meta ? imported.meta.droppedPlants : 0,
       exportedAt: imported.meta ? imported.meta.exportedAt : "" };
   }
-  function stateBytes(state) { try { return JSON.stringify(state).length; } catch (e) { return 0; } }
+  function stateBytes(state) {
+    try {
+      var text = JSON.stringify(state);
+      return typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text).length : text.length;
+    } catch (e) { return 0; }
+  }
   function samplePlants(today) {
     today = today || todayStr();
     function mk(name, speciesId, location, pot, acquiredAgo, health, offsets, measures) {

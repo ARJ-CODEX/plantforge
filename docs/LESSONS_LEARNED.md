@@ -80,3 +80,11 @@ Decisions, bugs and reusable lessons. Copyright (c) A.R.J.
 - Rejected after checking: binary icons were all present and correctly sized/transparent;
   the in-app guide already rendered structured headings, not raw markdown (now body-synced by
   test); README/license/versions were consistent and no free-license or F-Droid claim existed.
+- Re-review pattern: filter-then-cap at every collection boundary, claim the reminder day before dispatch, adopt cross-tab saves via the storage event, and never overwrite a corrupt original whose recovery copy failed to store; verify overflow at 280px and 200% font, not only 390px.
+
+## Contributor credit policy
+
+- Verified bug reporters may opt in to public credit by chosen display name and GitHub profile.
+- Never publish contributor credit without both verification and explicit consent; anonymous and pseudonymous reporting must remain available.
+- Keep private data, secrets, and sensitive security details out of public reports and contributor entries.
+- Credit is recognition only and does not change A.R.J ownership, copyright, licensing, payment, or decision authority.

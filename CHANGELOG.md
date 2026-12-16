@@ -4,6 +4,11 @@ All notable changes to PlantForge are recorded here. Copyright (c) A.R.J.
 
 ## Unreleased
 
+
+- Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
+- Multi-tab edits are adopted instead of being overwritten by a stale tab; the daily reminder day is claimed before dispatch so two tabs cannot both notify, and a throwing Notification constructor falls back to an in-app message.
+- Invalid/duplicate records no longer consume plant/photo/note/log budgets; import size is measured in bytes; loading samples can never truncate existing plants.
+- If a recovery copy of damaged data cannot be stored, saving pauses with a persistent banner until the damaged original is downloaded or the warning is dismissed. Narrow-screen and large-font overflow hardening.
 - Data-safety pass: strict calendar-date validation, storage-full rollback with a clear
   not-saved message and export action, corrupted-storage recovery copy, import preview with
   overwrite warnings, automatic pre-import backup and undo, delete undo for plants and photos,
