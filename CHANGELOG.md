@@ -4,6 +4,8 @@ All notable changes to PlantForge are recorded here. Copyright (c) A.R.J.
 
 ## Unreleased
 
+- Added a prominent Download section near the top of the README and guide with the current development version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
+
 
 - Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
 - Multi-tab edits are adopted instead of being overwritten by a stale tab; the daily reminder day is claimed before dispatch so two tabs cannot both notify, and a throwing Notification constructor falls back to an in-app message.

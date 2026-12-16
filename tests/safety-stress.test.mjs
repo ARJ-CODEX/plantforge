@@ -124,7 +124,7 @@ test("every referenced binary/text asset exists; packaging lists include sw.js",
   assert.ok(desk.build.files.includes("../sw.js"));
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /allSettled/, "one missing asset must not fail SW install");
-  assert.match(sw, /plantforge-v3/);
+  assert.match(sw, /plantforge-v4/);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
   for (const icon of manifest.icons) assert.ok(fs.existsSync(path.join(root, icon.src)), icon.src);
 });

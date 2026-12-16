@@ -3,6 +3,7 @@
 (function (global) {
   "use strict";
   var GUIDE = [
+    ["Download", "Current version 1.0.0 is a development version on main. Official downloads are listed on GitHub Releases at https://github.com/ARJ-CODEX/plantforge/releases, but no GitHub Release has been published yet. Android APK and Windows installer and portable builds are configured and not published. No dedicated Linux package is offered. When assets are published, verify the SHA-256 checksum if provided. Android and Windows signing require owner signing material, so treat builds as debug-signed or unsigned unless a release states otherwise. See CHANGELOG.md for update notes."],
     ["Getting started", "Open Today to see care that is due or overdue. Open Collection and tap Add Plant to add your first plant, or load the sample collection from the empty state to explore. Everything works offline and stays on your device."],
     ["Adding a plant", "Give the plant a name, pick a species profile to prefill light and care intervals, then set its location, pot size, acquired date and health. You can adjust every interval. Custom species names are supported when your plant is not in the library."],
     ["Care schedules", "Each plant has four schedules: watering, fertilizing, pruning and repotting. Intervals are starting points, not orders. Always check the soil before watering; a reminder is a prompt to check the pot, because light, season and pot size change how fast soil dries."],
