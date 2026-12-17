@@ -10,25 +10,23 @@ statistics and validated backup/restore. Everything works offline and stays on t
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.0.0 (development version on `main`)
+**Current version:** 1.1.1 (2026-12-17)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.1`)
 
-No GitHub Release has been published for this app yet, so there is no official installer to download from that page today. The link is kept here so the first official release is easy to find.
-
-| Platform | Availability | Install |
-| --- | --- | --- |
-| Android | APK build configured; not published as a GitHub Release | When published, download the official APK, open it, and allow installation from that source if Android asks. |
-| Windows | NSIS installer and portable builds configured; not published as a GitHub Release | When published, run the installer or portable executable from the official release. |
-| Linux | No dedicated Linux package | No Linux installer is currently offered; do not use unofficial packages claiming to be this app. |
+Version 1.1.1 is a native Android release by A.R.J. Download `PlantForge-1.1.1-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
-- When release assets are published, verify the SHA-256 checksum if a checksum file is provided with that release. No checksum is claimed here for an unpublished or older asset.
-- Android release signing and Windows code signing require owner signing material. Until a release explicitly states otherwise, treat Android builds as debug-signed or unsigned and Windows builds as unsigned; operating-system warnings may appear.
+- Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
+- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
+
+## Back button and exiting
+
+Back inside PlantForge works immediately: it closes the open panel, sheet, or view and returns to the previous screen. Back on the main (root) screen does not exit silently; it asks **Stay** or **Exit** first. If unsaved changes or a running operation would be lost, the prompt says so clearly, and unsaved edits ask **Discard** or **Keep editing** instead of being lost silently.
 
 ## Features
 
@@ -41,7 +39,9 @@ No GitHub Release has been published for this app yet, so there is no official i
 - **Growth tracking** — dated photos (resized and bounded on-device, 12 per plant) and height
   measurements with a growth summary.
 - **Health notes** — dated health, growth and general notes plus a health status per plant.
-- **Reminders** — local, on-device due-care notifications at a chosen hour. No account, no server.
+- **Reminders** — local, on-device due-care notifications at a chosen hour;
+  Android schedules the next 14 days so they can arrive while the app is
+  closed, and Windows/web remind while the app is open. No account, no server.
 - **Statistics** — totals, due/overdue counts, care completed in 30 days, breakdowns by health,
   light and location.
 - **Backup/restore** — export and import a validated JSON backup with a preview of additions,

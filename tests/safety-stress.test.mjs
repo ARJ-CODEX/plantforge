@@ -124,7 +124,7 @@ test("every referenced binary/text asset exists; packaging lists include sw.js",
   assert.ok(desk.build.files.includes("../sw.js"));
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /allSettled/, "one missing asset must not fail SW install");
-  assert.match(sw, /plantforge-v4/);
+  assert.match(sw, /plantforge-v5/);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
   for (const icon of manifest.icons) assert.ok(fs.existsSync(path.join(root, icon.src)), icon.src);
 });
@@ -138,7 +138,7 @@ test("README, license and versions are consistent; no free-license claim", () =>
   assert.ok(!/F-Droid|fdroid/i.test(readme), "proprietary app must not claim F-Droid availability");
   const versions = ["package.json", "desktop/package.json", "mobile/package.json"]
     .map((f) => JSON.parse(fs.readFileSync(path.join(root, f), "utf8")).version);
-  assert.deepEqual([...new Set(versions)], ["1.0.0"]);
+  assert.deepEqual([...new Set(versions)], ["1.1.1"]);
   for (const f of ["package.json", "desktop/package.json", "mobile/package.json"]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, f), "utf8"));
     assert.equal(pkg.author, "A.R.J"); assert.equal(pkg.license, "UNLICENSED");

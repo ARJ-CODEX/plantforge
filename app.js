@@ -90,7 +90,7 @@
   /* Persist a mutation; on quota failure roll memory back to the snapshot so
      the screen never shows data that a reload would lose. */
   function commit(snapshot) {
-    if (save()) return true;
+    if (save()) { scheduleNativeReminders(false); return true; }
     try { state = C.sanitizeState(JSON.parse(snapshot)); } catch (e) { /* keep current */ }
     return false;
   }
@@ -110,6 +110,7 @@
     if (attrs) Object.keys(attrs).forEach(function (k) {
       if (k === "class") el.className = attrs[k];
       else if (k === "text") el.textContent = attrs[k];
+      else if (k === "style") el.style.cssText = attrs[k]; // CSSOM: CSP style-src stays strict, bars keep their width
       else if (k.indexOf("on") === 0) el.addEventListener(k.slice(2), attrs[k]);
       else if (attrs[k] != null) el.setAttribute(k, attrs[k]);
     });
@@ -134,7 +135,7 @@
   }
   function fmtDate(d) {
     if (!d) return "Not scheduled";
-    return new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    return new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   }
   function dueText(s) {
     if (s.state === "off") return "Off";
@@ -802,6 +803,15 @@
       var hour = h("input", { type: "number", min: "0", max: "23", step: "1", value: state.settings.reminderHour, "aria-label": "Reminder hour" });
       var units = h("select", { "aria-label": "Measurement units" }, [h("option", { value: "cm", text: "Centimeters" }), h("option", { value: "in", text: "Inches" })]);
       units.value = state.settings.units;
+      var settingsInitial = JSON.stringify([rem.checked, hour.value, units.value]);
+      entry.onCloseRequest = function () {
+        if (JSON.stringify([rem.checked, hour.value, units.value]) === settingsInitial) return true;
+        confirmSheet("Discard unsaved changes?", "These settings have not been saved.", "Discard changes", function () {
+          settingsInitial = JSON.stringify([rem.checked, hour.value, units.value]);
+          closeSheet(entry, false);
+        });
+        return false;
+      };
       body.appendChild(h("div", { class: "switch-row" }, [h("div", null, [h("strong", { text: "Due-care reminders" }), h("p", { text: "Notify once a day when care is due, at the hour below." })]), rem]));
       body.appendChild(h("label", { class: "field" }, ["Reminder hour (0-23)", hour]));
       body.appendChild(h("label", { class: "field" }, ["Measurement units", units]));
@@ -812,12 +822,65 @@
           state.settings.reminderHour = Math.round(C.clamp(hour.value, 0, 23));
           state.settings.units = units.value;
           if (!commit(snap)) return;
+          settingsInitial = JSON.stringify([rem.checked, hour.value, units.value]);
           closeSheet(entry, false); toast("Settings saved.", "success"); render(true);
-          if (rem.checked) { reminderAttemptDay = ""; requestNotificationPermission(); checkReminders(); }
+          reminderAttemptDay = "";
+          if (rem.checked) { requestNotificationPermission(); scheduleNativeReminders(true); checkReminders(); }
+          else scheduleNativeReminders(false);
         } }),
-        h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })
+        h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { requestClose(entry); } })
       ]));
     });
+  }
+  var nativeScheduleTimer = null;
+  function nativeNotifications() {
+    var cap = window.Capacitor;
+    return cap && cap.Plugins && cap.Plugins.LocalNotifications
+      ? cap.Plugins.LocalNotifications : null;
+  }
+  /* Android: schedule the next 14 days of due-care reminders with the
+     native local-notifications plugin so they fire while the app is
+     closed. Every state change cancels and rebuilds the schedule, so
+     completed or deleted care cannot fire later. On Windows and the web
+     there is no background scheduler; checkReminders covers those while
+     the app is open, which the guide states plainly. */
+  function scheduleNativeReminders(requestPermission) {
+    var plugin = nativeNotifications();
+    if (!plugin) return;
+    if (nativeScheduleTimer) clearTimeout(nativeScheduleTimer);
+    nativeScheduleTimer = setTimeout(function () {
+      nativeScheduleTimer = null;
+      var ids = [];
+      for (var i = 0; i < 14; i++) ids.push({ id: 4100 + i });
+      var build = function () {
+        if (!state.settings.reminders) return plugin.cancel({ notifications: ids });
+        var notifications = [];
+        for (var d = 0; d < 14; d++) {
+          var day = new Date(); day.setDate(day.getDate() + d);
+          var dateStr = C.todayStr(day);
+          var due = C.dueList(state.plants, dateStr);
+          if (!due.length) continue;
+          var at = new Date(day.getFullYear(), day.getMonth(), day.getDate(),
+            state.settings.reminderHour, 0, 0, 0);
+          if (at <= new Date()) continue;
+          notifications.push({
+            id: 4100 + d,
+            title: "PlantForge: " + due.length + " care task(s) due",
+            body: due.slice(0, 3).map(function (x) {
+              return x.plant.name + " (" + C.TASK_LABEL[x.status.task] + ")";
+            }).join(", "),
+            schedule: { at: at }
+          });
+        }
+        return plugin.cancel({ notifications: ids }).then(function () {
+          return notifications.length
+            ? plugin.schedule({ notifications: notifications }) : null;
+        });
+      };
+      var run = requestPermission && plugin.requestPermissions
+        ? plugin.requestPermissions().then(build) : build();
+      if (run && run.catch) run.catch(function () { /* permission denied: in-app reminders still work */ });
+    }, 250);
   }
   function requestNotificationPermission() {
     if (window.PlantForgeNative && window.PlantForgeNative.notify) return;
@@ -970,7 +1033,6 @@
             showStatus(status, "License accepted. Pro is active on this device.", "success"); toast("PlantForge Pro activated.", "success"); render();
           } else { showStatus(status, "That key format is not valid. Check the key and try again.", "error"); shake(key); key.focus(); }
         } }),
-        h("button", { class: "ghost-btn", type: "button", text: "Sponsor (coming soon)", disabled: "disabled", "aria-disabled": "true" }),
         h("button", { class: "ghost-btn", type: "button", text: "Back", onclick: function () { closeSheet(entry, false); } })
       ]));
     });
@@ -978,7 +1040,7 @@
   function openAbout() {
     openSheet("About PlantForge", "FORGE plant care by A.R.J.", function (body, entry) {
       body.appendChild(h("div", { class: "kv" }, [
-        h("div", null, [h("span", { text: "Version" }), h("b", { text: "1.0.0" })]),
+        h("div", null, [h("span", { text: "Version" }), h("b", { text: "1.1.1" })]),
         h("div", null, [h("span", { text: "Owner" }), h("b", { text: "A.R.J" })]),
         h("div", null, [h("span", { text: "Platforms" }), h("b", { text: "Android and Windows" })]),
         h("div", null, [h("span", { text: "Data" }), h("b", { text: "Local only, offline" })])
@@ -1022,6 +1084,7 @@
     if (reminderTimer) { clearInterval(reminderTimer); reminderTimer = null; }
     if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
     if (viewEnterTimer) { clearTimeout(viewEnterTimer); viewEnterTimer = null; }
+    if (nativeScheduleTimer) { clearTimeout(nativeScheduleTimer); nativeScheduleTimer = null; }
   }
   document.addEventListener("visibilitychange", function () {
     document.body.classList.toggle("is-hidden", document.hidden);
@@ -1031,7 +1094,130 @@
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache is optional */ });
   }
+  try {
+    var capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (capApp && capApp.addListener) {
+      capApp.addListener("backButton", function () {
+        var top = overlayStack[overlayStack.length - 1];
+        if (top) requestClose(top);
+        else if (view !== "today") { view = "today"; render(true); }
+        else if (window.__arjRequestExit) window.__arjRequestExit(); else if (capApp.exitApp) capApp.exitApp();
+      });
+    }
+  } catch (e) { /* native bridge unavailable; in-app Back still works */ }
   render(true);
+  scheduleNativeReminders(false);
   checkReminders();
   if (loadWarning) toast(loadWarning, "error", { label: "Export backup", fn: exportBackup });
+
+/* ---- Back law (2026-12-17) by A.R.J ----
+   Internal Back is immediate unless unsaved data or a running operation
+   would be lost. Back on the root screen (Android) and closing the desktop
+   window ask Stay/Exit first. The Android shell calls __arjBack(); the
+   desktop shell calls __arjRequestExit() and closes only if it resolves
+   true. */
+(function () {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  var NAME = "PlantForge", RED_DOMINANT = false;
+  var open = false, settle = null, backdropEl = null, lastFocus = null;
+
+  function warning() { try { return (null) || null; } catch (e) { return null; } }
+  function flush() { try {  } catch (e) { /* best effort before exit */ } }
+  function closeDialog(result) {
+    if (!open) return;
+    open = false;
+    if (backdropEl) { backdropEl.remove(); backdropEl = null; }
+    if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+    var s = settle; settle = null;
+    if (s) s(result);
+  }
+  function exitNow() {
+    flush();
+    closeDialog(true);
+    try {
+      if (window.ArjNative && window.ArjNative.exitApp) { window.ArjNative.exitApp(); return; }
+      var cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (cap && cap.exitApp) { cap.exitApp(); return; }
+    } catch (e) { /* desktop shell closes via the resolved promise */ }
+  }
+  function showDialog(title, body, stayLabel, exitLabel, onExit) {
+    if (open) return Promise.resolve(false);
+    open = true;
+    lastFocus = document.activeElement;
+    return new Promise(function (resolve) {
+      settle = resolve;
+      var gold = "#f5c542", red = "#e8102e";
+      backdropEl = document.createElement("div");
+      backdropEl.setAttribute("role", "alertdialog");
+      backdropEl.setAttribute("aria-modal", "true");
+      backdropEl.setAttribute("aria-label", title);
+      backdropEl.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;" +
+        "align-items:center;justify-content:center;padding:20px;box-sizing:border-box;" +
+        "background:rgba(0,0,0,.66);backdrop-filter:blur(3px)";
+      var panel = document.createElement("div");
+      panel.style.cssText = "max-width:420px;width:100%;box-sizing:border-box;border-radius:18px;" +
+        "padding:24px;color:#fff;font:inherit;border:1px solid " + gold + ";" +
+        "box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.25);" +
+        "background:" + (RED_DOMINANT
+          ? "linear-gradient(150deg,#5c0a12 0%,#a30d20 34%,#160507 72%,#0b0b0f 100%)"
+          : "linear-gradient(150deg,#26262e 0%,#0b0b0f 55%,#1a0508 100%)");
+      var h = document.createElement("h2");
+      h.textContent = title;
+      h.style.cssText = "margin:0 0 10px;font-size:1.35rem;line-height:1.25;color:" + gold;
+      var p = document.createElement("p");
+      p.textContent = body;
+      p.style.cssText = "margin:0 0 20px;line-height:1.55;font-size:1rem";
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end";
+      function button(label, primary) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = label;
+        b.style.cssText = "min-height:48px;padding:12px 26px;border-radius:999px;cursor:pointer;" +
+          "font:inherit;font-weight:700;font-size:1rem;" +
+          (primary
+            ? "border:1px solid " + gold + ";color:#fff;background:linear-gradient(180deg,#ff3350," + red + " 55%,#8f0a1d);box-shadow:0 8px 22px rgba(232,16,46,.45),inset 0 1px 0 rgba(255,255,255,.5)"
+            : "border:1px solid " + gold + ";color:" + gold + ";background:linear-gradient(180deg,#2c2c34,#0b0b0f);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)");
+        return b;
+      }
+      var stay = button(stayLabel, false), exit = button(exitLabel, true);
+      stay.addEventListener("click", function () { closeDialog(false); });
+      exit.addEventListener("click", function () { onExit(); });
+      backdropEl.addEventListener("mousedown", function (e) { if (e.target === backdropEl) closeDialog(false); });
+      backdropEl.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeDialog(false); }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          (document.activeElement === stay ? exit : stay).focus();
+        }
+      });
+      row.appendChild(stay); row.appendChild(exit);
+      panel.appendChild(h); panel.appendChild(p); panel.appendChild(row);
+      backdropEl.appendChild(panel);
+      document.body.appendChild(backdropEl);
+      stay.focus();
+    });
+  }
+  function showExit() {
+    var w = warning();
+    return showDialog("Exit " + NAME + "?",
+      w ? w + " Exit anyway, or stay?" : "You are on the main screen. Exit " + NAME + ", or stay?",
+      "Stay", "Exit", exitNow);
+  }
+  function showDiscard(onDiscard) {
+    return showDialog("Discard unsaved changes?",
+      "These settings have not been saved. Discard them, or keep editing?",
+      "Keep editing", "Discard changes", function () { closeDialog(true); onDiscard(); });
+  }
+  window.__arjRequestExit = function () { return showExit(); };
+  window.__arjBack = function () {
+    if (open) { closeDialog(false); return true; }
+    if (document.querySelector(".arj-guide-backdrop")) { try { history.back(); } catch (e) {} return true; }
+    var top = overlayStack[overlayStack.length - 1];
+    if (top) { requestClose(top); return true; }
+    if (view !== "today") { view = "today"; render(true); return true; }
+    showExit();
+    return true;
+  };
+})();
+
 })();

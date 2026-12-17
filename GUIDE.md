@@ -5,26 +5,19 @@ PlantForge is an installable plant care app for Android and Windows by A.R.J. Th
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.0.0 (development version on `main`)
+**Current version:** 1.1.1 (2026-12-17)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.1`)
 
-No GitHub Release has been published for this app yet, so there is no official installer to download from that page today. The link is kept here so the first official release is easy to find.
-
-| Platform | Availability | Install |
-| --- | --- | --- |
-| Android | APK build configured; not published as a GitHub Release | When published, download the official APK, open it, and allow installation from that source if Android asks. |
-| Windows | NSIS installer and portable builds configured; not published as a GitHub Release | When published, run the installer or portable executable from the official release. |
-| Linux | No dedicated Linux package | No Linux installer is currently offered; do not use unofficial packages claiming to be this app. |
-
-Current version 1.0.0 is a development version on main. Official downloads are listed on GitHub Releases at https://github.com/ARJ-CODEX/plantforge/releases, but no GitHub Release has been published yet. Android APK and Windows installer and portable builds are configured and not published. No dedicated Linux package is offered. When assets are published, verify the SHA-256 checksum if provided. Android and Windows signing require owner signing material, so treat builds as debug-signed or unsigned unless a release states otherwise. See CHANGELOG.md for update notes.
+Version 1.1.1 is a native Android release by A.R.J. Download `PlantForge-1.1.1-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
-- When release assets are published, verify the SHA-256 checksum if a checksum file is provided with that release. No checksum is claimed here for an unpublished or older asset.
-- Android release signing and Windows code signing require owner signing material. Until a release explicitly states otherwise, treat Android builds as debug-signed or unsigned and Windows builds as unsigned; operating-system warnings may appear.
+- Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
+- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
+Current version 1.1.1 (2026-12-17). Official downloads are on GitHub Releases at https://github.com/ARJ-CODEX/plantforge/releases (tag v1.1.1). Version 1.1.1 is a native Android release by A.R.J. Download PlantForge-1.1.1-android.apk from the official GitHub Releases page; it is signed with the A.R.J Android release key. There is no Web/PWA release. Verify the SHA-256 checksum of every downloaded asset against SHA256SUMS before installing. No Pro sale, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. See CHANGELOG.md for version history.
 <!-- download-status:end -->
 
 ## Getting started
@@ -61,7 +54,7 @@ Search by plant name, species or location. Filter by due, overdue, health, locat
 
 ## Reminders
 
-Enable reminders in More to receive a local notification when care is due, at the hour you choose. If the app is opened later the same day, the reminder is sent then instead of being missed. Reminders are generated on your device; no account and no server are involved. Your operating system may ask for notification permission.
+Enable reminders in More to receive a local notification when care is due, at the hour you choose. On Android the next 14 days are scheduled on the device, so reminders can arrive while the app is closed; opening the app refreshes the schedule. On Windows and the web, reminders are sent while the app is open, including later the same day if it was closed at the chosen hour. Reminders are generated on your device; no account and no server are involved. Your operating system may ask for notification permission.
 
 ## Backup, export and import
 
@@ -98,3 +91,7 @@ Copyright (c) A.R.J. All rights reserved. Owner: A.R.J (github.com/ARJ-CODEX).
 ## Bug reports and contributor credit
 
 A person who submits a valid bug report that A.R.J verifies may opt in to public credit as a development contributor. With explicit consent, the chosen display name and GitHub profile may be listed in CONTRIBUTORS.md and linked from the README or guide. Credit is never added without both verification and consent. Reporters may remain anonymous or use a pseudonym. Do not include passwords, API keys, private files, personal data, or unredacted security details in a public report. Duplicate, spam, self-promotional, abusive, or unverifiable reports are not eligible for credit. Contributor credit is recognition only. It does not transfer ownership, copyright, licensing rights, payment rights, or project decision authority. A.R.J remains the owner of this app. A credited contributor may request correction or removal of their public credit. See CONTRIBUTING.md for the reporting and opt-in process.
+
+## Back button and exiting
+
+Back inside the app returns to the previous screen or closes the open dialog immediately. If a form has unsaved changes, or an operation is running, Back first asks whether to discard or keep editing. On the main (root) screen, the Android Back button and closing the desktop window ask Stay or Exit before the app closes, with a clear warning when unsaved work or a running operation would be lost.

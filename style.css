@@ -283,3 +283,11 @@ input,select,textarea{max-width:100%;min-width:0}
 @media(max-width:560px){.nav-btn{font-size:.8rem;padding-left:4px;padding-right:4px}}
 strong,h1,h2,h3{overflow-wrap:anywhere}
 html,body{overflow-x:clip}
+
+.noscript-note{padding:20px;text-align:center}
+
+/* A.R.J English locale template */
+input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] {
+  direction: ltr; text-align: left;
+  font-variant-numeric: lining-nums tabular-nums;
+}

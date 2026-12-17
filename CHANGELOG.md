@@ -1,10 +1,20 @@
 # Changelog
 
+Official downloads: https://github.com/ARJ-CODEX/plantforge/releases
+
 All notable changes to PlantForge are recorded here. Copyright (c) A.R.J.
+
+## [1.1.1] - 2026-12-17
+
+- Back law: Back on the main screen and closing the desktop window now ask Stay or Exit first, with a clear warning when unsaved work or a running operation would be lost. Internal Back stays immediate unless a form has unsaved changes.
 
 ## Unreleased
 
-- Added a prominent Download section near the top of the README and guide with the current development version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
+## 1.1.0 - 2026-12-16
+
+- Completeness audit: Android due-care reminders are now scheduled natively for the next 14 days so they can arrive while the app is closed (Windows/web remind while open, as the guide now states); Android hardware Back closes sheets and returns to Today before exiting; removed the disabled sponsor placeholder button.
+
+- Added a prominent Download section near the top of the README and guide with the current version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
 
 
 - Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
