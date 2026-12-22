@@ -1,8 +1,8 @@
 /* PlantForge offline cache. Copyright (c) A.R.J. All rights reserved. */
 "use strict";
-const CACHE = "plantforge-v5";
+const CACHE = "plantforge-v8";
 const ASSETS = ["./", "index.html", "style.css", "core.js", "guide.js", "app.js",
-  "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
+  "manifest.webmanifest", "locale-en.js", "icon.svg", "icon-192.png", "icon-512.png",
   "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"];
 self.addEventListener("install", (event) => {
   /* Cache each asset independently: one missing file (for example a binary
@@ -25,8 +25,11 @@ self.addEventListener("fetch", (event) => {
     /* Network-first for pages so updates arrive; cache is the offline fallback. */
     event.respondWith(fetch(event.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put("index.html", copy));
+        /* Never overwrite the good offline page with an error response. */
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put("index.html", copy));
+        }
         return res;
       })
       .catch(() => caches.match("index.html").then((hit) => hit || caches.match("./"))));

@@ -2,4 +2,15 @@ node_modules/
 mobile/www/
 mobile/android/
 desktop/dist/
+dist/
+coverage/
 *.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key

@@ -5,11 +5,11 @@ PlantForge is an installable plant care app for Android and Windows by A.R.J. Th
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.1.1 (2026-12-17)
+**Current version:** 1.1.2 (2026-12-22)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.1`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.2`)
 
-Version 1.1.1 is a native Android release by A.R.J. Download `PlantForge-1.1.1-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.1.2 is a native Android release by A.R.J. Download `PlantForge-1.1.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
@@ -17,7 +17,7 @@ Version 1.1.1 is a native Android release by A.R.J. Download `PlantForge-1.1.1-a
 - Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
 - No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
-Current version 1.1.1 (2026-12-17). Official downloads are on GitHub Releases at https://github.com/ARJ-CODEX/plantforge/releases (tag v1.1.1). Version 1.1.1 is a native Android release by A.R.J. Download PlantForge-1.1.1-android.apk from the official GitHub Releases page; it is signed with the A.R.J Android release key. There is no Web/PWA release. Verify the SHA-256 checksum of every downloaded asset against SHA256SUMS before installing. No Pro sale, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. See CHANGELOG.md for version history.
+Current version 1.1.2 (2026-12-22). Official downloads are on GitHub Releases at https://github.com/ARJ-CODEX/plantforge/releases (tag v1.1.2). Version 1.1.2 is a native Android release by A.R.J. Download PlantForge-1.1.2-android.apk from the official GitHub Releases page; it is signed with the A.R.J Android release key. There is no Web/PWA release. Verify the SHA-256 checksum of every downloaded asset against SHA256SUMS before installing. No Pro sale, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. See CHANGELOG.md for version history.
 <!-- download-status:end -->
 
 ## Getting started
@@ -42,7 +42,7 @@ The Species view lists 24 care profiles with light, humidity, difficulty, safety
 
 ## Growth photos and measurements
 
-Open a plant and add dated growth photos and height measurements. Photos are resized on your device, stored locally only, and limited to 12 per plant so storage stays bounded. Compare the first and latest measurement in the growth summary.
+Open a plant and add dated growth photos and height measurements. Photos are resized on your device to at most 900 pixels on the longest side before storing, stored locally only, and limited to 12 per plant so storage stays bounded. The full-resolution original is never stored. Compare the first and latest measurement in the growth summary.
 
 ## Health notes
 
@@ -58,7 +58,7 @@ Enable reminders in More to receive a local notification when care is due, at th
 
 ## Backup, export and import
 
-In More, export a JSON backup that includes plants, schedules, notes, measurements and photos. Import validates the file and shows a preview of what would be added, updated or replaced before anything changes. An automatic backup of your current collection is saved first, and the import can be undone. Keep backups somewhere safe; anyone with the file can read it. Very large collections with many photos can produce a backup over the 6 MB import limit; PlantForge warns you when that happens.
+In More, export a JSON backup that includes plants, schedules, notes, measurements and photos. Import validates the file and shows a preview of what would be added, updated or replaced before anything changes. If the file contains photos or records that are too large, invalid, duplicated or over a per-plant limit, the preview warns exactly how many will not be imported, and a backup over the 6 MB import limit is rejected without changing your collection. An automatic backup of your current collection is saved first, and the import can be undone. Keep backups somewhere safe; anyone with the file can read it. Backups are compact so a stored collection stays importable; if a very large collection would still produce a backup over the 6 MB import limit, PlantForge warns you before exporting and lets you cancel or export anyway for safekeeping.
 
 ## Statistics
 
@@ -74,7 +74,7 @@ Your collection is stored only on this device. There is no account, no tracking 
 
 ## Troubleshooting
 
-If a reminder does not appear, check notification permission and the reminder hour in More. If a photo is rejected, use a JPEG, PNG or WebP image; very large images are resized automatically. If storage is full, the change is rolled back and you are told it was not saved; remove old photos or export a backup and trim the collection. Deleted plants and photos can be undone from the message that appears after deleting. Use Back, Close or Escape to leave any panel; you are only asked to confirm when unsaved changes could be lost.
+If a reminder does not appear, check notification permission and the reminder hour in More. On Android, reminders can also arrive later than the chosen hour if exact alarms are not allowed for PlantForge in system settings. If a photo is rejected, use a JPEG, PNG or WebP image; very large images are resized automatically, and images too large to process safely are refused with a message instead of being stored. If storage is full, the change is rolled back and you are told it was not saved; remove old photos or export a backup and trim the collection. Deleted plants and photos can be undone from the message that appears after deleting. Use Back, Close or Escape to leave any panel; you are only asked to confirm when unsaved changes could be lost.
 
 ## Accessibility and motion
 

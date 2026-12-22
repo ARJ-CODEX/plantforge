@@ -4,11 +4,65 @@ Official downloads: https://github.com/ARJ-CODEX/plantforge/releases
 
 All notable changes to PlantForge are recorded here. Copyright (c) A.R.J.
 
+## [1.1.2] - 2026-12-22
+
+- Round-3 hardening: importing a backup no longer drops photos or
+  records silently — the preview now warns exactly how many photos,
+  notes, care-history entries or measurements in the file are too
+  large, invalid, duplicated or over a per-plant limit and will not be
+  imported, and an over-limit backup is rejected without touching the
+  current collection. Photo size is checked from the image header
+  before decoding, so a small file that expands to a huge bitmap
+  cannot exhaust memory: large photos decode straight to the stored
+  size, and images past the hard pixel caps are refused with a clear
+  message. Newly added photos are stored at most 900 pixels on the
+  longest side with a tighter size target; the full-resolution
+  original is never written to local storage.
+- Round-2 hardening: duplicate photo/note/history/measurement ids in a
+  backup keep only the first record, so deleting one photo can no longer
+  delete a duplicate copy; a late native-save callback cannot mark the
+  next export saved, and a bridge refusing synchronously no longer hangs
+  the export. Import cannot be applied twice by a double tap, a preview
+  made stale by another tab is refused, and out-of-order file reads
+  cannot replace a newer preview. Stored data from a newer PlantForge
+  version, or with records this build would drop, is preserved with
+  saving paused instead of being silently shrunk on the next save, and
+  recovery copies are keyed by payload so relaunching cannot fill
+  storage with duplicates. The desktop window only loads the app page,
+  only opens the owner's release page externally, writes exports
+  atomically so a failed write cannot truncate an existing backup, and
+  warns about unsaved forms or a running export before exiting. The
+  generated Android project is stamped with the real version and the
+  exact-alarm permission before building, denied exact alarms are
+  reported, overlapping reminder rebuilds cannot resurrect completed
+  care, note/measurement/history limit truncation is told to the user,
+  and the offline cache never replaces the good page with an error
+  response.
+- Android backup export now uses a real native save/share path (native save
+  bridge or Capacitor Filesystem + Share with the file URI) and reports
+  success only after the file is actually saved; cancelling or failing an
+  export is reported honestly and never unpauses saving after damaged data.
+  A build without a native save path now says so instead of claiming success.
+- Reproducible builds: committed lockfiles for the root, mobile and desktop
+  packages, CI installs with `npm ci`, and the Chromium workflow check runs
+  in CI. `locale-en.js` is now included in the Android staging, Windows
+  packaging and offline cache lists it was missing from.
+- Sheets trap keyboard focus, make the background inert and lock page scroll
+  while open; undoing a delete respects the plant/photo limits after interim
+  edits; denied native-reminder permission is reported instead of silent.
+- Backup export is compact JSON so a stored collection stays under the 6 MB
+  import limit, with a warning before exporting anything larger. Windows
+  export uses a real Save-As dialog and reports cancel/write failure
+  honestly; Android share copies use unique cache names and are kept for a
+  grace period so a recipient reading lazily cannot lose the file.
+- Damaged saved data with a valid-JSON wrong shape is preserved for recovery
+  instead of being silently emptied; open sheets re-resolve the live plant
+  so multi-tab edits and storage-full rollbacks cannot toast false success;
+  undoing an import now confirms before replacing interim edits.
+
 ## [1.1.1] - 2026-12-17
 
 - Back law: Back on the main screen and closing the desktop window now ask Stay or Exit first, with a clear warning when unsaved work or a running operation would be lost. Internal Back stays immediate unless a form has unsaved changes.
-
-## Unreleased
 
 ## 1.1.0 - 2026-12-16
 

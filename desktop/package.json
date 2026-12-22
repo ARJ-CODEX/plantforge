@@ -1,6 +1,6 @@
 {
   "name": "plantforge-desktop",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "PlantForge for Windows by A.R.J.",
   "author": "A.R.J",
   "homepage": "https://github.com/ARJ-CODEX/plantforge",
@@ -34,6 +34,7 @@
       "../guide.js",
       "../app.js",
       "../sw.js",
+      "../locale-en.js",
       "../manifest.webmanifest",
       "../icon.svg",
       "../icon-192.png",

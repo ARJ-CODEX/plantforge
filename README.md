@@ -10,11 +10,11 @@ statistics and validated backup/restore. Everything works offline and stays on t
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.1.1 (2026-12-17)
+**Current version:** 1.1.2 (2026-12-22)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.1`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.2`)
 
-Version 1.1.1 is a native Android release by A.R.J. Download `PlantForge-1.1.1-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.1.2 is a native Android release by A.R.J. Download `PlantForge-1.1.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
@@ -56,14 +56,17 @@ Back inside PlantForge works immediately: it closes the open panel, sheet, or vi
 ## Install
 
 - **Android:** install the APK produced by the Android workflow (`.github/workflows/android.yml`),
-  or build locally from `mobile/` with Capacitor (`npm install`, `npm run stage`,
-  `npx cap add android`, `npx cap sync android`, then build in Android Studio or Gradle).
+  or build locally from `mobile/` with Capacitor (`npm ci`, `npm run stage`,
+  `npx cap add android`, `npx cap sync android`, `node scripts/prepare-android.mjs`
+  to stamp the real version and exact-alarm permission, then build in Android Studio or Gradle).
 - **Windows:** run the NSIS installer or the portable executable produced by the Windows workflow
-  (`.github/workflows/windows.yml`), or build locally from `desktop/` (`npm install`, `npm run dist`).
+  (`.github/workflows/windows.yml`), or build locally from `desktop/` (`npm ci`, `npm run dist`).
 
 PlantForge is proprietary software by A.R.J (see LICENSE); it is not published under a
-free-software license. Release builds are unsigned until the owner configures signing secrets; Android may warn about
-installing an unsigned/debug APK and Windows SmartScreen may warn about an unsigned installer.
+free-software license. The official Android release APK on GitHub Releases is signed with the
+A.R.J Android release key; APKs produced by the CI workflow or a local build are unsigned/debug
+builds unless signing is configured, and Android may warn about installing those. Windows
+SmartScreen may warn about an unsigned installer.
 
 ## Privacy and data safety
 

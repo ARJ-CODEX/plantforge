@@ -232,6 +232,11 @@ check("merge adds imported plant and offers undo", await evalJs(
   `JSON.parse(localStorage.getItem("plantforge.v1")).plants.some(p=>p.id==="import-test-1") &&
    document.getElementById("toast").textContent.includes("Undo import")`));
 await evalJs(`document.querySelector("#toast .toast-action").click()`); await wait(700);
+/* Undo import confirms first: it would also replace interim edits. */
+check("undo import asks before replacing interim edits", await evalJs(
+  `document.body.innerText.includes("Undo the last import?") &&
+   document.body.innerText.includes("changes made since the import")`));
+await evalJs(`[...document.querySelectorAll(".sheet button")].filter(b=>b.textContent==="Undo import").pop().click()`); await wait(700);
 check("undo import restores previous collection", await evalJs(
   `!JSON.parse(localStorage.getItem("plantforge.v1")).plants.some(p=>p.id==="import-test-1") &&
    JSON.parse(localStorage.getItem("plantforge.v1")).plants.length===${plantsBeforeImport}`));
