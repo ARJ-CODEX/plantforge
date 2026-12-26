@@ -73,6 +73,12 @@ await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
 await waitFor(`document.body.innerText.includes("Your collection is empty")`);
 check("mobile loads with empty state", await evalJs(`document.body.innerText.includes("Your collection is empty")`));
 check("mobile no horizontal overflow", await evalJs(`document.documentElement.scrollWidth <= 391`));
+check("menu-only: no footer bar stacked on bottom nav, content ends above nav", await evalJs(`(()=>{
+  const m=document.querySelector('#main').getBoundingClientRect();
+  const n=document.querySelector('.canopy-nav').getBoundingClientRect();
+  return getComputedStyle(document.querySelector('.arj-footer')).display==='none' &&
+    m.bottom<=n.top && n.bottom<=window.innerHeight &&
+    document.body.scrollHeight<=window.innerHeight;})()`));
 await evalJs(`[...document.querySelectorAll("button")].find(b=>b.textContent.includes("Load sample")).click()`);
 await wait(500);
 check("sample collection loads due tasks", await evalJs(`document.body.innerText.includes("Needs care now") && document.body.innerText.includes("Mona")`));
@@ -122,7 +128,7 @@ await evalJs(`[...document.querySelectorAll(".menu-item")].find(b=>b.textContent
 check("in-app guide opens", await evalJs(`document.body.innerText.includes("Getting started") && document.body.innerText.includes("Troubleshooting")`));
 await evalJs(`document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))`); await wait(300);
 await evalJs(`[...document.querySelectorAll(".menu-item")].find(b=>b.textContent.includes("PlantForge Pro")).click()`); await wait(400);
-check("pro section is honest placeholder", await evalJs(`document.body.innerText.includes("never invents a checkout")`));
+check("pro section honest: no checkout, donate icon", await evalJs(`document.body.innerText.includes("No Pro checkout is configured") && document.body.innerText.includes("coffee (donate) icon")`));
 await evalJs(`document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))`); await wait(300);
 
 // ---- Motion system: entry stagger, sheet exit, error shake, success toast ----

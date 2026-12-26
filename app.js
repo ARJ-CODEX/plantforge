@@ -621,7 +621,7 @@
       ["User guide", "Complete guide to every feature, data safety and troubleshooting.", openGuide],
       ["Reminders and settings", "Local due-care reminders, reminder hour and measurement units.", openSettings],
       ["Backup and restore", "Export or import your full collection as a validated JSON file.", openBackup],
-      ["PlantForge Pro", state.entitlement.tier === "pro" ? "Pro is active on this device." : "Planned paid tier, license activation and sponsor options.", openPro],
+      ["PlantForge Pro", state.entitlement.tier === "pro" ? "Pro is active on this device." : "Planned paid tier, license activation and support.", openPro],
       ["About PlantForge", "Version, ownership and privacy summary.", openAbout]
     ];
     var list = h("div", { class: "menu-list" });
@@ -632,6 +632,23 @@
       ]));
     });
     el.appendChild(animate ? stagger(list) : list);
+    var arjFoot = h("div", { class: "arj-menu-foot" });
+    var arjNav = h("nav", { class: "arj-links", "aria-label": "A.R.J links" });
+    [["https://github.com/ARJ-CODEX", "A.R.J on GitHub", "GitHub", null],
+     ["https://arj-apps.pages.dev", "A.R.J apps", "A.R.J apps", "arj-home.webp"],
+     ["https://arj-donate.pages.dev", "Support A.R.J", "Support A.R.J", "arj-donate.webp"]].forEach(function (l) {
+      var a = h("a", { href: l[0], target: "_blank", rel: "noopener noreferrer", "aria-label": l[1], title: l[2] });
+      if (l[3]) a.appendChild(h("img", { src: l[3], alt: "" }));
+      else {
+        var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("aria-hidden", "true");
+        var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z");
+        svg.appendChild(path); a.appendChild(svg);
+      }
+      arjNav.appendChild(a);
+    });
+    arjFoot.appendChild(arjNav); arjFoot.appendChild(h("p", { class: "arj-copy", text: "\u00A9 A.R.J" })); el.appendChild(arjFoot);
   }
 
   /* ---------- Plant detail ---------- */
@@ -1323,7 +1340,7 @@
   function openPro() {
     openSheet("PlantForge Pro", state.entitlement.tier === "pro" ? "Pro is active on this device." : "Free version stays complete for everyday plant care.", function (body, entry) {
       body.appendChild(h("p", { text: "Pro is a planned paid tier for advanced features such as larger photo history, seasonal schedule adjustment and household sharing. No payment is taken in this build." }));
-      body.appendChild(h("div", { class: "notice", text: "Sponsor and crypto payment options will appear here only when the owner publishes real payment details. PlantForge never invents a checkout, price or wallet address." }));
+      body.appendChild(h("div", { class: "notice", text: "No Pro checkout is configured. To support A.R.J, use the coffee (donate) icon in the menu or at the bottom of the app — it opens the official donate page. Only trust donation details on that official page." }));
       var key = h("input", { type: "text", placeholder: "PF-XXXX-XXXX-XXXX", maxlength: "40", "aria-label": "License key", value: state.entitlement.licenseKey || "" });
       var status = h("p", { role: "status" });
       body.appendChild(h("label", { class: "field" }, ["License key", key]));
@@ -1344,12 +1361,12 @@
   function openAbout() {
     openSheet("About PlantForge", "FORGE plant care by A.R.J.", function (body, entry) {
       body.appendChild(h("div", { class: "kv" }, [
-        h("div", null, [h("span", { text: "Version" }), h("b", { text: "1.1.2" })]),
+        h("div", null, [h("span", { text: "Version" }), h("b", { text: "1.1.3" })]),
         h("div", null, [h("span", { text: "Owner" }), h("b", { text: "A.R.J" })]),
         h("div", null, [h("span", { text: "Platforms" }), h("b", { text: "Android and Windows" })]),
         h("div", null, [h("span", { text: "Data" }), h("b", { text: "Local only, offline" })])
       ]));
-      body.appendChild(h("p", { text: "PlantForge keeps your plant collection, care schedules, growth photos and health notes on your device. There is no account and no tracking. Releases are published by the owner at github.com/ARJ-CODEX." }));
+      body.appendChild(h("p", { text: "PlantForge keeps your plant collection, care schedules, growth photos and health notes on your device. There is no account and no tracking." }));
       body.appendChild(h("div", { class: "sheet-actions" }, [h("button", { class: "gold-btn", type: "button", text: "Close", onclick: function () { closeSheet(entry, false); } })]));
     });
   }
@@ -1357,17 +1374,17 @@
   /* ---------- Boot / lifecycle ---------- */
   document.querySelectorAll(".nav-btn").forEach(function (b) {
     b.addEventListener("click", function () {
-      if (view === b.dataset.view) { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
+      if (view === b.dataset.view) { document.getElementById("main").scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }
       view = b.dataset.view;
       /* Scroll before rendering: scrolling after a DOM rebuild forces a
          synchronous layout of the whole new view and janks the transition. */
-      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
+      var mainEl = document.getElementById("main"); if (mainEl.scrollTop > 0) mainEl.scrollTo({ top: 0, behavior: "instant" });
       render(true);
       document.getElementById("main").focus({ preventScroll: true });
     });
   });
   document.getElementById("btn-add-top").addEventListener("click", function () { openPlantForm(null, null); });
-  document.getElementById("btn-reminder-state").addEventListener("click", function () { view = "today"; if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" }); render(true); });
+  document.getElementById("btn-reminder-state").addEventListener("click", function () { view = "today"; var mainEl = document.getElementById("main"); if (mainEl.scrollTop > 0) mainEl.scrollTo({ top: 0, behavior: "instant" }); render(true); });
   reminderTimer = setInterval(checkReminders, 60000);
   /* Multi-tab: adopt another tab's save instead of overwriting it with this
      tab's stale state on the next change. Open forms keep their fields and

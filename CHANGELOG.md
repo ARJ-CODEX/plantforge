@@ -4,6 +4,10 @@ Official downloads: https://github.com/ARJ-CODEX/plantforge/releases
 
 All notable changes to PlantForge are recorded here. Copyright (c) A.R.J.
 
+## [1.1.3] - 2026-12-26
+
+- Added the A.R.J link icons (GitHub, A.R.J apps home, and the coffee donate icon opening the official donate page) and refreshed the app shell cache.
+
 ## [1.1.2] - 2026-12-22
 
 - Round-3 hardening: importing a backup no longer drops photos or

@@ -291,3 +291,64 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] {
   direction: ltr; text-align: left;
   font-variant-numeric: lining-nums tabular-nums;
 }
+
+/* A.R.J links: GitHub, apps home, donate */
+.arj-links{display:flex;align-items:center;justify-content:center;gap:14px}
+.arj-links a{width:46px;height:46px;flex:none;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#f6d365;background:linear-gradient(160deg,#23232f,#101016);border:1px solid rgba(232,183,58,.55);box-shadow:0 8px 20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,240,190,.28);transition:transform .18s cubic-bezier(.22,.9,.28,1);text-decoration:none}
+.arj-links a:hover{transform:translateY(-2px) scale(1.04);border-color:#e01e2b}
+.arj-links a:active{transform:scale(.93)}
+.arj-links a:focus-visible{outline:2px solid #f6d365;outline-offset:2px}
+.arj-links svg{width:25px;height:25px;fill:currentColor}
+.arj-links img{width:100%;height:100%;object-fit:cover;display:block}
+.arj-footer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--arj-bottom,0px));z-index:35;padding:8px 12px;border:1px solid rgba(232,183,58,.35);border-radius:999px;background:rgba(13,13,18,.9);box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.arj-copy{margin:5px 0 0;text-align:center;color:#aa9c78;font-size:12.5px;letter-spacing:.4px}
+@media(prefers-reduced-motion:reduce){.arj-links a{transition:none;}}
+:root{--arj-bottom:86px}#main{padding-bottom:300px}.arj-menu-foot{margin:22px 0 8px}
+
+/* arj overlap guard: toasts above footer, footer hidden under modal/sheet/drawer */
+#toast{bottom:calc(132px + var(--arj-bottom,0px) + env(safe-area-inset-bottom))!important}
+body:has(.modal-backdrop,.modal-back,.sheet-back,.overlay,.arj-exit-backdrop,#sidebar.open,#inspector.open) .arj-footer{visibility:hidden}
+
+/* A.R.J links reserved bottom strip: the shell is exactly one viewport
+   tall, #main is the only scroller and it ends above the bottom nav,
+   and the nav and the A.R.J pill sit in normal flow below it. Nothing
+   scrolls under the nav or the pill at top/mid/end scroll, and neither
+   covers content, controls, or each other. */
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+#app{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;padding:0 16px}
+.topbar{flex:none;position:relative}
+#main{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:clip;padding-bottom:24px;scroll-padding-bottom:24px;overscroll-behavior:contain}
+.canopy-nav{position:relative;left:auto;bottom:auto;transform:none;flex:none;align-self:center;margin:8px auto 2px;width:min(560px,100%);max-width:calc(100vw - 16px);animation:arj-nav-in .45s var(--ease-out) both}
+.canopy-nav .nav-btn{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px;white-space:nowrap}
+@media(max-width:640px){.canopy-nav{width:calc(100% + 16px);margin-left:-8px;margin-right:-8px}}
+@media(max-width:560px){.canopy-nav .nav-btn{font-size:.78rem}}
+@keyframes arj-nav-in{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.arj-footer{position:relative;left:auto;bottom:auto;transform:none;flex:none;align-self:center;margin:6px auto calc(8px + env(safe-area-inset-bottom))}
+.arj-menu-foot{margin:22px 0 4px}
+.sheet{max-height:92dvh}
+/* Toast floats above the whole reserved strip (nav + pill), never over it. */
+#toast{bottom:calc(196px + env(safe-area-inset-bottom))!important}
+/* Modal/sheet/guide covers the screen; hide nav and pill under it so
+   neither is overlapped by, nor pokes over, the sheet. */
+body:has(.modal-backdrop,.modal-back,.sheet-back,.overlay,.arj-guide-backdrop,.arj-exit-backdrop) .arj-footer,
+body:has(.modal-backdrop,.modal-back,.sheet-back,.overlay,.arj-guide-backdrop,.arj-exit-backdrop) .canopy-nav{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.canopy-nav{animation:none}}
+@media print{
+  body{display:block;height:auto;overflow:visible}
+  #app{display:block}
+  #main{overflow:visible;padding-bottom:0}
+  .canopy-nav,.arj-footer,#toast{display:none!important}
+}
+
+/* A.R.J footer form (user law: no floating pill, attached bottom bar only).
+   Full-width panel bar pinned to the very bottom of the reserved strip:
+   top border only, no radius, no shadow, no margin gap. The three 46px
+   circular icons stay centred with the (c) A.R.J line below them, and the
+   content scroller ends above the bar, so nothing overlaps either way. */
+.arj-footer{position:relative;left:auto;right:auto;bottom:auto;transform:none;flex:0 0 auto;align-self:stretch;width:100%;max-width:none;margin:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid rgba(232,183,58,.35);border-radius:0;background:var(--panel,#14141c);box-shadow:none;box-sizing:border-box;z-index:auto}
+.arj-footer .arj-copy{margin:4px 0 0;line-height:1.2}
+
+/* menu-open one-set (2026-12-26): bottom nav + bar stacked = menu-only (user law), strip reclaimed */
+.arj-footer{display:none}
+#toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))!important}

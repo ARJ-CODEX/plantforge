@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="PlantForge icon">
+  <!-- PlantForge icon. Copyright (c) A.R.J. All rights reserved.
+       Transparent outside the frame; glossy black only inside; no white. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#222228"/><stop offset="1" stop-color="#040407"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe082"/><stop offset="1" stop-color="#c4840c"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4034"/><stop offset="1" stop-color="#96040e"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="56" y="56" width="912" height="912" rx="230"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect x="56" y="56" width="912" height="912" fill="url(#bg)"/>
+    <ellipse cx="375" cy="-65" rx="875" ry="585" fill="#ffc85a" opacity="0.07"/>
+    <circle cx="512" cy="496" r="300" fill="none" stroke="#d4a020" stroke-width="7" opacity="0.55"/>
+    <path d="M300 205 C322 245 330 262 330 285 A30 30 0 1 1 270 285 C270 262 278 245 300 205 Z" fill="url(#gold)"/>
+    <path d="M512 690 L508 590 L512 500 L516 430" stroke="#f0be3c" stroke-width="26" fill="none" stroke-linecap="round"/>
+    <path d="M512 470 C430 380 320 350 225 385 C270 490 400 535 512 470 Z" fill="url(#gold)"/>
+    <path d="M512 440 C590 340 710 300 810 330 C785 450 640 510 512 440 Z" fill="url(#gold)"/>
+    <path d="M512 430 C455 370 460 290 512 235 C564 290 569 370 512 430 Z" fill="url(#red)"/>
+    <path d="M512 460 L255 400 M512 435 L780 345 M512 420 L512 255" stroke="#5a3700" stroke-width="7" opacity="0.6"/>
+    <path d="M352 668 L672 668 L632 852 L392 852 Z" fill="url(#red)"/>
+    <rect x="330" y="628" width="364" height="64" rx="26" fill="url(#red)"/>
+    <rect x="372" y="866" width="280" height="20" rx="10" fill="#d4a020"/>
+  </g>
+</svg>

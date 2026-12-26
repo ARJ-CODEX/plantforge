@@ -110,7 +110,7 @@ test("prepare-android stamps version and exact-alarm permission, idempotently", 
     const pkg = JSON.parse(read("mobile/package.json"));
     assert.ok(gradle.includes('versionName "' + pkg.version + '"'),
       "APK versionName matches mobile/package.json, not the template 1.0");
-    assert.match(gradle, /versionCode 10102/, "versionCode derives from 1.1.2");
+    assert.match(gradle, /versionCode 10103/, "versionCode derives from 1.1.3");
     const manifest = fs.readFileSync(
       path.join(dir, "app", "src", "main", "AndroidManifest.xml"), "utf8");
     assert.equal(manifest.split("SCHEDULE_EXACT_ALARM").length - 1, 1,
@@ -185,7 +185,7 @@ test("Electron guards: navigation, atomic save, single instance", () => {
 
 test("service worker never caches an error page over the offline copy", () => {
   const sw = read("sw.js");
-  assert.match(sw, /plantforge-v8/, "cache version bumped for the changed assets");
+  assert.match(sw, /plantforge-v10/, "cache version bumped for the changed assets");
   assert.match(sw, /if \(res && res\.ok\) \{[^}]*c\.put\("index\.html"/s,
     "only a successful navigation response replaces the offline page");
 });
