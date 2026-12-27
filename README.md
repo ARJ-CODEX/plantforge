@@ -1,6 +1,6 @@
 # PlantForge
 
-PlantForge is an installable plant care application for **Android** and **Windows** by **A.R.J**.
+PlantForge is an installable plant care application for **Android** and **Windows**.
 It keeps a plant collection with species care profiles, watering, fertilizing, pruning and
 repotting schedules, due and overdue tracking, growth photos, health notes, local reminders,
 statistics and validated backup/restore. Everything works offline and stays on the device.
@@ -10,11 +10,11 @@ statistics and validated backup/restore. Everything works offline and stays on t
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.1.3 (2026-12-26)
+**Current version:** 1.1.4 (2026-12-27)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.3`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/plantforge/releases) (tag `v1.1.4`)
 
-Version 1.1.3 is a native Android release by A.R.J. Download `PlantForge-1.1.3-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.1.4 is a native Android release. Download `PlantForge-1.1.4-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
@@ -63,7 +63,7 @@ Back inside PlantForge works immediately: it closes the open panel, sheet, or vi
 - **Windows:** run the NSIS installer or the portable executable produced by the Windows workflow
   (`.github/workflows/windows.yml`), or build locally from `desktop/` (`npm ci`, `npm run dist`).
 
-PlantForge is proprietary software by A.R.J (see LICENSE); it is not published under a
+PlantForge is proprietary software (see LICENSE); it is not published under a
 free-software license. The official Android release APK on GitHub Releases is signed with the
 A.R.J Android release key; APKs produced by the CI workflow or a local build are unsigned/debug
 builds unless signing is configured, and Android may warn about installing those. Windows

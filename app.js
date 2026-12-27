@@ -1359,9 +1359,9 @@
     });
   }
   function openAbout() {
-    openSheet("About PlantForge", "FORGE plant care by A.R.J.", function (body, entry) {
+    openSheet("About PlantForge", "FORGE plant care.", function (body, entry) {
       body.appendChild(h("div", { class: "kv" }, [
-        h("div", null, [h("span", { text: "Version" }), h("b", { text: "1.1.3" })]),
+        h("div", null, [h("span", { text: "Version" }), h("b", { text: "1.1.4" })]),
         h("div", null, [h("span", { text: "Owner" }), h("b", { text: "A.R.J" })]),
         h("div", null, [h("span", { text: "Platforms" }), h("b", { text: "Android and Windows" })]),
         h("div", null, [h("span", { text: "Data" }), h("b", { text: "Local only, offline" })])
@@ -1456,7 +1456,7 @@
   checkReminders();
   if (loadWarning) toast(loadWarning, "error", { label: "Export backup", fn: exportBackup });
 
-/* ---- Back law (2026-12-17) by A.R.J ----
+/* ---- Back law (2026-12-17) ----
    Internal Back is immediate unless unsaved data or a running operation
    would be lost. Back on the root screen (Android) and closing the desktop
    window ask Stay/Exit first. The Android shell calls __arjBack(); the
