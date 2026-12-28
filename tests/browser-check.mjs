@@ -65,6 +65,22 @@ async function waitFor(expr, timeout = 12000) {
   }
   return false;
 }
+/* Reload and wait for the new document's load event. Without this, waitFor
+   can match the old document's text before navigation swaps the DOM. */
+async function reloadPage() {
+  const loaded = new Promise((resolve) => {
+    const onMessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.method === "Page.loadEventFired") {
+        ws.removeEventListener("message", onMessage);
+        resolve();
+      }
+    };
+    ws.addEventListener("message", onMessage);
+  });
+  await send("Page.reload");
+  await Promise.race([loaded, wait(8000)]);
+}
 async function shot(name) {
   const r = await send("Page.captureScreenshot", { format: "png" });
   fs.writeFileSync(path.join(root, "docs", name), Buffer.from(r.result.data, "base64"));
@@ -189,8 +205,8 @@ check("done action shows success toast", perf.toastSuccess);
 
 // ---- Reduced motion: no animation, sheets close immediately ----
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-await send("Page.reload");
-await waitFor(`document.body.innerText.includes("Today in the greenhouse")`);
+await reloadPage();
+await waitFor(`document.body.innerText.includes("Today in the greenhouse") && !!document.querySelector(".hero")`);
 check("reduced motion disables card animation", await evalJs(
   `(()=>{const c=document.querySelector(".card,.empty,.hero");const s=getComputedStyle(c);
     return s.animationName==="none" && (s.transitionDuration==="0s"||s.transitionDuration==="");})()`));
@@ -200,8 +216,8 @@ await evalJs(`document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",b
 check("sheet closes immediately under reduced motion", await evalJs(`!document.querySelector(".overlay")`));
 check("reduced motion no horizontal overflow", await evalJs(`document.documentElement.scrollWidth <= 391`));
 await send("Emulation.setEmulatedMedia", { features: [] });
-await send("Page.reload");
-await waitFor(`document.body.innerText.includes("Today in the greenhouse")`);
+await reloadPage();
+await waitFor(`document.body.innerText.includes("Today in the greenhouse") && !!document.querySelector(".hero")`);
 
 
 // ---- Safety pass: snooze options, quota rollback, import preview/undo, delete undo, long names ----
@@ -215,7 +231,7 @@ check("snooze 7 days records snoozedUntil", await evalJs(
 await evalJs(`(()=>{const s=JSON.parse(localStorage.getItem("plantforge.v1"));
   s.plants.forEach(pl=>{pl.schedules.water.enabled=true;pl.schedules.water.lastDone="2020-01-01";pl.schedules.water.snoozedUntil="";});
   localStorage.setItem("plantforge.v1",JSON.stringify(s));})()`);
-await send("Page.reload"); await waitFor(`document.body.innerText.includes("Needs care now")`); await wait(400);
+await reloadPage(); await waitFor(`document.body.innerText.includes("Needs care now")`); await wait(400);
 const logBefore = await evalJs(`JSON.parse(localStorage.getItem("plantforge.v1")).plants.reduce((a,p)=>a+p.log.length,0)`);
 await evalJs(`window.__origSetItem=Storage.prototype.setItem;
   Storage.prototype.setItem=function(k,v){ if(k==="plantforge.v1") throw new DOMException("quota","QuotaExceededError"); return window.__origSetItem.call(this,k,v); };`);
@@ -254,7 +270,7 @@ check("undo import restores previous collection", await evalJs(
 await evalJs(`(()=>{const s=JSON.parse(localStorage.getItem("plantforge.v1"));
   s.plants[0].name="A".repeat(80); s.plants[0].location="B".repeat(60);
   localStorage.setItem("plantforge.v1",JSON.stringify(s));})()`);
-await send("Page.reload"); await waitFor(`document.body.innerText.includes("Today in the greenhouse")`);
+await reloadPage(); await waitFor(`document.body.innerText.includes("Today in the greenhouse") && !!document.querySelector(".hero")`);
 await evalJs(`document.querySelector('[data-view="collection"]').click()`); await wait(500);
 check("long name/location do not overflow mobile", await evalJs(`document.documentElement.scrollWidth <= 391`));
 const countBeforeDelete = await evalJs(`JSON.parse(localStorage.getItem("plantforge.v1")).plants.length`);
@@ -268,24 +284,24 @@ await evalJs(`document.querySelector("#toast .toast-action").click()`); await wa
 check("undo restores deleted plant", await evalJs(
   `JSON.parse(localStorage.getItem("plantforge.v1")).plants.length===${countBeforeDelete}`));
 await evalJs(`localStorage.setItem("plantforge.v1","{corrupt-json")`);
-await send("Page.reload"); await waitFor(`document.body.innerText.includes("Your collection is empty")`);
+await reloadPage(); await waitFor(`document.body.innerText.includes("Your collection is empty")`);
 check("corrupt storage kept under recovery key with warning", await evalJs(
   `Object.keys(localStorage).some(k=>k.includes(".corrupt-")) &&
    document.getElementById("toast").textContent.includes("could not be read")`));
 await evalJs(`Object.keys(localStorage).filter(k=>k.includes(".corrupt-")).forEach(k=>localStorage.removeItem(k))`);
 await evalJs(`localStorage.removeItem("plantforge.v1")`);
-await send("Page.reload");
+await reloadPage();
 await waitFor(`document.body.innerText.includes("Your collection is empty")`);
 await evalJs(`[...document.querySelectorAll("button")].find(b=>b.textContent.includes("Load sample")).click()`); await wait(500);
 
 // Hostile stored data must not execute
 await evalJs(`(()=>{const s=JSON.parse(localStorage.getItem("plantforge.v1"));s.plants[0].name="<img src=x onerror=window.__xss=1>";localStorage.setItem("plantforge.v1",JSON.stringify(s));})()`);
-await send("Page.reload");
+await reloadPage();
 await waitFor(`document.body.innerText.includes("Needs care now")`);
 check("hostile plant name does not execute", await evalJs(`!window.__xss && document.body.innerText.includes("<img src=x")`));
 // Clean screenshots: restore sample-only state, desktop + mobile
 await evalJs(`localStorage.removeItem("plantforge.v1")`);
-await send("Page.reload");
+await reloadPage();
 await waitFor(`document.body.innerText.includes("Your collection is empty")`);
 await evalJs(`[...document.querySelectorAll("button")].find(b=>b.textContent.includes("Load sample")).click()`); await wait(500);
 await evalJs(`document.querySelector('[data-view="collection"]').click()`); await wait(400);
