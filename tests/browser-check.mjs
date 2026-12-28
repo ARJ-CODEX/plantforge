@@ -94,6 +94,9 @@ await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
 await waitFor(`document.body.innerText.includes("Your collection is empty")`);
 check("mobile loads with empty state", await evalJs(`document.body.innerText.includes("Your collection is empty")`));
 check("mobile no horizontal overflow", await evalJs(`document.documentElement.scrollWidth <= 391`));
+// The bottom nav slides up with nav-in (translateY 22px) for .45s; a rect read
+// mid-animation sticks out below the viewport and fails the containment check.
+await waitFor(`(()=>{const n=document.querySelector(".canopy-nav");return !!n && [...n.getAnimations()].every(a=>a.playState==="finished");})()`);
 check("menu-only: no footer bar stacked on bottom nav, content ends above nav", await evalJs(`(()=>{
   const m=document.querySelector('#main').getBoundingClientRect();
   const n=document.querySelector('.canopy-nav').getBoundingClientRect();
@@ -316,7 +319,9 @@ if (consoleErrors.length) console.error(consoleErrors.join("\n"));
 
 ws.close(); chrome.kill("SIGTERM"); server.close();
 await wait(300);
-fs.rmSync(profile, { recursive: true, force: true });
+try {
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+} catch { /* Chrome can still hold the profile briefly on Windows; temp dir is disposable */ }
 const failed = checks.filter((c) => !c[1]);
 console.log(`\nBrowser checks: ${checks.length - failed.length}/${checks.length} passed`);
 process.exit(failed.length ? 1 : 0);
